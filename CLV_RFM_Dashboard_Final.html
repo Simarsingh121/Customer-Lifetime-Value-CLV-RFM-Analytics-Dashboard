@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>CLV & RFM Analytics — Real Data Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet"/>
+<style>
+/* ===================================================
+   RESET & CSS VARIABLES
+   =================================================== */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f1117; --surface:#181c27; --surface2:#1e2333;
+  --border:#2a2f45; --text:#e8eaf0; --muted:#7a80a0;
+  --accent:#4f8ef7; --green:#34d399; --amber:#fbbf24;
+  --rose:#f87171; --purple:#a78bfa; --cyan:#22d3ee;
+  --r:12px;
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;font-size:14px;line-height:1.5}
+.hidden{display:none!important}
+
+/* ===================================================
+   SIDEBAR
+   =================================================== */
+.sidebar{
+  position:fixed;top:0;left:0;width:225px;height:100vh;
+  background:var(--surface);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;z-index:100;
+}
+.sidebar-logo{
+  padding:20px 18px 18px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:10px;flex-shrink:0;
+}
+.logo-mark{
+  width:36px;height:36px;background:var(--accent);border-radius:9px;
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Manrope',sans-serif;font-weight:800;font-size:15px;color:#fff;flex-shrink:0;
+}
+.logo-text{font-family:'Manrope',sans-serif;font-weight:800;font-size:14px;line-height:1.25}
+.logo-text span{display:block;font-size:10px;font-weight:400;color:var(--muted);margin-top:1px}
+
+.nav{padding:14px 10px;flex:1;overflow-y:auto}
+.nav-label{font-size:10px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);padding:0 8px;margin-bottom:8px;margin-top:6px}
+.nav-item{
+  display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;
+  cursor:pointer;font-size:13px;font-weight:500;color:var(--muted);
+  transition:.15s;margin-bottom:2px;border:none;background:none;width:100%;text-align:left;
+}
+.nav-item:hover{background:var(--surface2);color:var(--text)}
+.nav-item.active{background:rgba(79,142,247,.15);color:var(--accent)}
+.nav-item svg{flex-shrink:0;width:16px;height:16px}
+
+.sidebar-footer{padding:14px;border-top:1px solid var(--border);flex-shrink:0}
+.badge-bca{
+  background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.3);
+  color:var(--purple);font-size:11px;font-weight:600;padding:9px 12px;
+  border-radius:8px;text-align:center;line-height:1.5;
+}
+
+/* ===================================================
+   MAIN
+   =================================================== */
+.main{margin-left:225px;min-height:100vh;display:flex;flex-direction:column}
+
+/* ===================================================
+   TOPBAR
+   =================================================== */
+.topbar{
+  height:62px;padding:0 26px;display:flex;align-items:center;
+  justify-content:space-between;border-bottom:1px solid var(--border);
+  background:var(--surface);position:sticky;top:0;z-index:50;flex-shrink:0;
+}
+.topbar-left{}
+.topbar-title{font-family:'Manrope',sans-serif;font-size:17px;font-weight:800}
+.topbar-sub{font-size:11px;color:var(--muted);margin-top:1px}
+.topbar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* Country filter dropdown */
+.filter-group{display:flex;align-items:center;gap:6px}
+.filter-label{font-size:11px;color:var(--muted);white-space:nowrap}
+.filter-select{
+  background:var(--surface2);border:1px solid var(--border);color:var(--text);
+  padding:6px 10px;border-radius:8px;font-size:12px;font-weight:500;
+  cursor:pointer;outline:none;transition:.15s;font-family:'Inter',sans-serif;
+}
+.filter-select:focus{border-color:var(--accent)}
+
+/* Date range filter */
+.date-filter-group{display:flex;align-items:center;gap:6px}
+.date-filter-select{
+  background:var(--surface2);border:1px solid var(--border);color:var(--text);
+  padding:6px 10px;border-radius:8px;font-size:12px;cursor:pointer;
+  outline:none;transition:.15s;font-family:'Inter',sans-serif;
+}
+.date-filter-select:focus{border-color:var(--accent)}
+
+/* Filter apply button */
+.apply-btn{
+  background:var(--accent);color:#fff;border:none;
+  padding:6px 14px;border-radius:8px;font-size:12px;font-weight:600;
+  cursor:pointer;transition:.15s;font-family:'Inter',sans-serif;
+}
+.apply-btn:hover{opacity:.85}
+
+.live-indicator{display:flex;align-items:center;gap:6px}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 0 2px rgba(52,211,153,.3);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+.live-text{font-size:11px;color:var(--muted)}
+
+/* ===================================================
+   FILTER SUMMARY BAR
+   =================================================== */
+.filter-bar{
+  background:rgba(79,142,247,.08);border-bottom:1px solid rgba(79,142,247,.2);
+  padding:8px 26px;font-size:12px;color:var(--accent);display:flex;align-items:center;gap:8px;
+}
+.filter-bar.hidden{display:none}
+.filter-bar-tag{
+  background:rgba(79,142,247,.15);padding:2px 10px;border-radius:100px;
+  font-weight:600;font-size:11px;
+}
+
+/* ===================================================
+   LOADING OVERLAY
+   =================================================== */
+.loader-overlay{
+  position:fixed;inset:0;background:var(--bg);z-index:200;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+}
+.loader-ring{
+  width:52px;height:52px;border:3px solid var(--border);
+  border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loader-title{font-family:'Manrope',sans-serif;font-size:18px;font-weight:800}
+.loader-sub{font-size:12px;color:var(--muted)}
+.loader-steps{display:flex;flex-direction:column;gap:6px;margin-top:8px;min-width:220px}
+.loader-step{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.loader-step.done{color:var(--green)}
+.loader-step-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0}
+
+/* ===================================================
+   CONTENT PAGES
+   =================================================== */
+.content{padding:22px 26px 32px;display:none;animation:fadeIn .25s ease}
+.content.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
+/* ===================================================
+   KPI CARDS
+   =================================================== */
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.kpi{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  padding:20px 18px;position:relative;overflow:hidden;transition:.2s;cursor:default;
+}
+.kpi:hover{border-color:rgba(79,142,247,.4);transform:translateY(-2px)}
+.kpi-glow{position:absolute;top:-24px;right:-24px;width:80px;height:80px;border-radius:50%;opacity:.13;filter:blur(22px)}
+.kpi-label{font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:10px;font-weight:600}
+.kpi-value{font-family:'Manrope',sans-serif;font-size:26px;font-weight:800;line-height:1;margin-bottom:6px;transition:all .4s}
+.kpi-change{font-size:11px;display:flex;align-items:center;gap:4px;color:var(--muted)}
+.kpi-change.up{color:var(--green)} .kpi-change.down{color:var(--rose)}
+
+/* ===================================================
+   GRID LAYOUTS
+   =================================================== */
+.chart-grid   {display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-bottom:14px}
+.chart-grid-3 {display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px}
+.chart-grid-2 {display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.full-card    {margin-bottom:14px}
+
+/* ===================================================
+   CARDS
+   =================================================== */
+.card{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  padding:18px 18px 16px;
+}
+.card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.card-title{font-size:13px;font-weight:600;letter-spacing:.01em}
+.card-badge{
+  font-size:10px;font-weight:600;padding:3px 9px;border-radius:100px;
+  background:rgba(79,142,247,.12);color:var(--accent);white-space:nowrap;
+}
+.card-badge.green{background:rgba(52,211,153,.12);color:var(--green)}
+.card-badge.amber{background:rgba(251,191,36,.12);color:var(--amber)}
+.card-badge.rose {background:rgba(248,113,113,.12);color:var(--rose)}
+canvas{max-height:220px}
+
+/* ===================================================
+   SEGMENT BARS (sidebar-style)
+   =================================================== */
+.seg-list{display:flex;flex-direction:column;gap:10px}
+.seg-row{display:flex;flex-direction:column;gap:4px}
+.seg-meta{display:flex;justify-content:space-between;font-size:12px}
+.seg-name{font-weight:600}
+.seg-bar-bg{background:var(--surface2);border-radius:100px;height:6px;overflow:hidden}
+.seg-bar-fill{height:100%;border-radius:100px;transition:width 1s cubic-bezier(.4,0,.2,1)}
+
+/* ===================================================
+   RFM PAGE — HERO METRICS
+   =================================================== */
+.rfm-hero{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:20px}
+.rfm-metric{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  padding:22px 18px;text-align:center;
+}
+.rfm-letter{font-family:'Manrope',sans-serif;font-size:48px;font-weight:800;line-height:1;margin-bottom:8px}
+.rfm-avg{font-size:22px;font-weight:700;margin-bottom:4px;font-family:'Manrope',sans-serif}
+.rfm-desc{font-size:12px;color:var(--muted);line-height:1.6}
+
+/* ===================================================
+   TABLES
+   =================================================== */
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+thead tr{border-bottom:1px solid var(--border)}
+th{
+  padding:10px 12px;text-align:left;font-size:10px;text-transform:uppercase;
+  letter-spacing:.08em;color:var(--muted);font-weight:600;white-space:nowrap;
+}
+td{padding:9px 12px;border-bottom:1px solid rgba(42,47,69,.5)}
+tbody tr:hover td{background:rgba(255,255,255,.02)}
+tbody tr:last-child td{border-bottom:none}
+.pill{
+  display:inline-block;font-size:11px;font-weight:600;
+  padding:2px 9px;border-radius:100px;border:1px solid;white-space:nowrap;
+}
+.score-chip{
+  background:var(--surface2);color:var(--text);font-family:'Manrope',sans-serif;
+  font-weight:700;font-size:13px;padding:2px 10px;border-radius:6px;
+}
+
+/* ===================================================
+   TRENDS PAGE EXTRA KPIs
+   =================================================== */
+.trend-kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.trend-kpi{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  padding:16px 18px;
+}
+.trend-kpi-label{font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);margin-bottom:6px;font-weight:600}
+.trend-kpi-value{font-family:'Manrope',sans-serif;font-size:20px;font-weight:800;margin-bottom:3px}
+.trend-kpi-sub{font-size:11px;color:var(--muted)}
+
+/* ===================================================
+   INSIGHTS PAGE
+   =================================================== */
+.insights-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.insight{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:22px;
+}
+.insight-num{font-family:'Manrope',sans-serif;font-size:34px;font-weight:800;color:var(--border);line-height:1;margin-bottom:12px}
+.insight h4{font-size:15px;font-weight:700;margin-bottom:8px}
+.insight p{font-size:13px;color:var(--muted);line-height:1.75}
+.insight-tag{display:inline-block;margin-top:12px;font-size:11px;font-weight:600;padding:3px 10px;border-radius:100px}
+
+/* ===================================================
+   NO DATA STATE
+   =================================================== */
+.no-data{
+  text-align:center;padding:40px 20px;color:var(--muted);font-size:13px;
+}
+.no-data-icon{font-size:32px;margin-bottom:10px}
+
+/* ===================================================
+   SCROLLBAR
+   =================================================== */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* ===================================================
+   RESPONSIVE TWEAKS
+   =================================================== */
+@media(max-width:900px){
+  .sidebar{width:180px}.main{margin-left:180px}
+  .kpi-row{grid-template-columns:repeat(2,1fr)}
+  .chart-grid{grid-template-columns:1fr}
+  .chart-grid-3{grid-template-columns:1fr}
+  .rfm-hero{grid-template-columns:1fr}
+  .insights-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- =====================================================
+     LOADING OVERLAY — shown while JS initialises
+     ===================================================== -->
+<div class="loader-overlay" id="loaderOverlay">
+  <div class="loader-ring"></div>
+  <div class="loader-title">DataLens Analytics</div>
+  <div class="loader-sub">Processing your dataset…</div>
+  <div class="loader-steps">
+    <div class="loader-step" id="ls1"><div class="loader-step-dot"></div> Loading dataset (397,884 rows)</div>
+    <div class="loader-step" id="ls2"><div class="loader-step-dot"></div> Computing RFM scores</div>
+    <div class="loader-step" id="ls3"><div class="loader-step-dot"></div> Building chart data</div>
+    <div class="loader-step" id="ls4"><div class="loader-step-dot"></div> Rendering dashboard</div>
+  </div>
+</div>
+
+<!-- =====================================================
+     SIDEBAR
+     ===================================================== -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">RFM</div>
+    <div class="logo-text">DataLens <span>CLV & RFM Analytics</span></div>
+  </div>
+  <nav class="nav">
+    <div class="nav-label">Pages</div>
+    <button class="nav-item active" onclick="showPage('overview',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      Overview
+    </button>
+    <button class="nav-item" onclick="showPage('rfm',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+      RFM Analysis
+    </button>
+    <button class="nav-item" onclick="showPage('revenue',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+      Revenue Trends
+    </button>
+    <button class="nav-item" onclick="showPage('customers',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Customers
+    </button>
+    <button class="nav-item" onclick="showPage('insights',this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      Insights
+    </button>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="badge-bca">BCA Minor Project<br/>CLV & RFM Analysis</div>
+  </div>
+</aside>
+
+<!-- =====================================================
+     MAIN AREA
+     ===================================================== -->
+<div class="main">
+
+  <!-- ── TOPBAR ── -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-title" id="pageTitle">Business Overview</div>
+      <div class="topbar-sub" id="pageSub">Online Retail Dataset · Dec 2010 – Dec 2011</div>
+    </div>
+    <div class="topbar-right">
+      <!-- Country Filter -->
+      <div class="filter-group">
+        <span class="filter-label">Country:</span>
+        <select class="filter-select" id="countryFilter" onchange="onFilterChange()">
+          <option value="All">All Countries</option>
+        </select>
+      </div>
+      <!-- Date From -->
+      <div class="date-filter-group">
+        <span class="filter-label">From:</span>
+        <select class="date-filter-select" id="dateFrom" onchange="onFilterChange()"></select>
+      </div>
+      <!-- Date To -->
+      <div class="date-filter-group">
+        <span class="filter-label">To:</span>
+        <select class="date-filter-select" id="dateTo" onchange="onFilterChange()"></select>
+      </div>
+      <div class="live-indicator">
+        <div class="live-dot"></div>
+        <span class="live-text">Real Data</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active filter summary bar -->
+  <div class="filter-bar hidden" id="filterBar">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+    Showing filtered data:
+    <span class="filter-bar-tag" id="filterBarCountry"></span>
+    <span class="filter-bar-tag" id="filterBarDate"></span>
+  </div>
+
+  <!-- =====================================================
+       PAGE: OVERVIEW
+       ===================================================== -->
+  <div class="content active" id="page-overview">
+
+    <!-- KPI Cards -->
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="kpi-glow" style="background:var(--green)"></div>
+        <div class="kpi-label">Total Revenue</div>
+        <div class="kpi-value" id="kpiRevenue">—</div>
+        <div class="kpi-change" id="kpiRevenueNote">Computing…</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-glow" style="background:var(--accent)"></div>
+        <div class="kpi-label">Unique Customers</div>
+        <div class="kpi-value" id="kpiCustomers">—</div>
+        <div class="kpi-change" id="kpiCustomersNote">Computing…</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-glow" style="background:var(--amber)"></div>
+        <div class="kpi-label">Total Orders</div>
+        <div class="kpi-value" id="kpiOrders">—</div>
+        <div class="kpi-change" id="kpiOrdersNote">Computing…</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-glow" style="background:var(--purple)"></div>
+        <div class="kpi-label">Avg Order Value</div>
+        <div class="kpi-value" id="kpiAOV">—</div>
+        <div class="kpi-change" id="kpiAOVNote">Computing…</div>
+      </div>
+    </div>
+
+    <!-- Monthly Revenue Line + Segment Bars -->
+    <div class="chart-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Monthly Revenue Trend</div>
+          <div class="card-badge" id="overviewMonthBadge">All Months</div>
+        </div>
+        <canvas id="chartRevenueLine"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Customer Segments</div>
+          <div class="card-badge" id="overviewSegBadge">RFM Model</div>
+        </div>
+        <div class="seg-list" id="segBars"></div>
+      </div>
+    </div>
+
+    <!-- Country Bar + Donut + Weekday -->
+    <div class="chart-grid-3">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Revenue by Country</div>
+          <div class="card-badge">Top 10</div>
+        </div>
+        <canvas id="chartCountry"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Segment Distribution</div>
+          <div class="card-badge">Donut</div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;height:190px">
+          <canvas id="chartDonut" style="max-height:190px"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Orders by Day of Week</div>
+          <div class="card-badge">Unique Invoices</div>
+        </div>
+        <canvas id="chartWeekday"></canvas>
+      </div>
+    </div>
+  </div><!-- /overview -->
+
+  <!-- =====================================================
+       PAGE: RFM ANALYSIS
+       ===================================================== -->
+  <div class="content" id="page-rfm">
+
+    <!-- Average RFM metrics -->
+    <div class="rfm-hero">
+      <div class="rfm-metric">
+        <div class="rfm-letter" style="color:var(--rose)">R</div>
+        <div class="rfm-avg" id="rfmAvgR">—</div>
+        <div class="rfm-desc"><strong>Recency</strong><br/>Avg days since last purchase<br/>Lower = more recent = better</div>
+      </div>
+      <div class="rfm-metric">
+        <div class="rfm-letter" style="color:var(--accent)">F</div>
+        <div class="rfm-avg" id="rfmAvgF">—</div>
+        <div class="rfm-desc"><strong>Frequency</strong><br/>Avg unique orders per customer<br/>Higher = more loyal</div>
+      </div>
+      <div class="rfm-metric">
+        <div class="rfm-letter" style="color:var(--green)">M</div>
+        <div class="rfm-avg" id="rfmAvgM">—</div>
+        <div class="rfm-desc"><strong>Monetary</strong><br/>Avg spend per customer<br/>Higher = more valuable</div>
+      </div>
+    </div>
+
+    <!-- Segment bar chart + Revenue share donut -->
+    <div class="chart-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Customer Count per Segment</div>
+          <div class="card-badge" id="rfmSegBadge">All Customers</div>
+        </div>
+        <canvas id="chartSegBar"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Revenue Share by Segment</div>
+          <div class="card-badge green">Estimated</div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:center;height:200px">
+          <canvas id="chartRevShare" style="max-height:200px"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top 15 customers table — DYNAMIC -->
+    <div class="card full-card">
+      <div class="card-header">
+        <div class="card-title">Top 15 Customers by RFM Score</div>
+        <div class="card-badge green">Champions & Loyal</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>#</th><th>Customer ID</th><th>Recency (days)</th>
+            <th>Frequency (orders)</th><th>Monetary (£)</th>
+            <th>RFM Score</th><th>Segment</th>
+          </tr></thead>
+          <tbody id="rfmTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div><!-- /rfm -->
+
+  <!-- =====================================================
+       PAGE: REVENUE TRENDS
+       ===================================================== -->
+  <div class="content" id="page-revenue">
+    <div class="trend-kpi-row" id="trendKpiRow">
+      <!-- filled dynamically -->
+    </div>
+
+    <div class="card full-card">
+      <div class="card-header">
+        <div class="card-title">Monthly Revenue — Bar View</div>
+        <div class="card-badge" id="revBarBadge">All Months</div>
+      </div>
+      <canvas id="chartRevBar" style="max-height:270px"></canvas>
+    </div>
+
+    <div class="chart-grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Cumulative Revenue</div>
+          <div class="card-badge">Running Total</div>
+        </div>
+        <canvas id="chartCumul"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Month-on-Month Growth %</div>
+          <div class="card-badge amber">% Change</div>
+        </div>
+        <canvas id="chartGrowth"></canvas>
+      </div>
+    </div>
+  </div><!-- /revenue -->
+
+  <!-- =====================================================
+       PAGE: CUSTOMERS
+       ===================================================== -->
+  <div class="content" id="page-customers">
+    <div class="chart-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">New Customers per Month</div>
+          <div class="card-badge">First Purchase</div>
+        </div>
+        <canvas id="chartNewCust"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Customers by Country (Top 10)</div>
+          <div class="card-badge">Unique IDs</div>
+        </div>
+        <canvas id="chartCustCountry"></canvas>
+      </div>
+    </div>
+    <div class="card full-card">
+      <div class="card-header">
+        <div class="card-title">Segment Health Overview</div>
+        <div class="card-badge rose">Action Required</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Segment</th><th>Customers</th><th>% of Total</th>
+            <th>Avg Recency (days)</th><th>Avg Frequency</th>
+            <th>Avg Monetary (£)</th><th>Recommended Action</th>
+          </tr></thead>
+          <tbody id="segHealthTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div><!-- /customers -->
+
+  <!-- =====================================================
+       PAGE: INSIGHTS
+       ===================================================== -->
+  <div class="content" id="page-insights">
+    <div style="margin-bottom:18px">
+      <h2 style="font-family:'Manrope',sans-serif;font-size:20px;font-weight:800;margin-bottom:5px">
+        Business Insights & Recommendations
+      </h2>
+      <p style="color:var(--muted);font-size:13px" id="insightsSub">
+        Derived from RFM analysis. Select a filter above to see country-specific insights.
+      </p>
+    </div>
+    <div class="insights-grid" id="insightsGrid"><!-- filled dynamically --></div>
+  </div><!-- /insights -->
+
+</div><!-- /main -->
+
+<!-- =====================================================
+     EMBEDDED DATA + JAVASCRIPT
+     ===================================================== -->
+<script>
+// =====================================================
+// 1. EMBEDDED DATASET (pre-aggregated by Python)
+//    All 397,884 rows → compressed into ~85KB of JSON
+//    Contains: All countries + UK + every other country
+// =====================================================
+const EMBEDDED_DATA = {"countries":["Australia","Austria","Bahrain","Belgium","Brazil","Canada","Channel Islands","Cyprus","Czech Republic","Denmark","EIRE","European Community","Finland","France","Germany","Greece","Iceland","Israel","Italy","Japan","Lebanon","Lithuania","Malta","Netherlands","Norway","Poland","Portugal","RSA","Saudi Arabia","Singapore","Spain","Sweden","Switzerland","USA","United Arab Emirates","United Kingdom","Unspecified"],"data":{"All":{"kpi":{"revenue":8911407.9,"customers":4338,"orders":18532,"aov":480.87},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[572713.89,569445.04,447137.35,595500.76,469200.36,678594.56,661213.69,600091.01,645343.9,952838.38,1039318.79,1161817.38,518192.79]},"country":{"labels":["United Kingdom","Netherlands","EIRE","Germany","France","Australia","Spain","Switzerland","Belgium","Sweden"],"values":[7308391.55,285446.34,265545.9,228867.14,209024.05,138521.31,61577.11,56443.95,41196.34,38378.33]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[2863,3184,3455,4032,2829,2169]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[1268,843,936,988,303],"revenue":[6844044.81,1053430.86,654324.73,310152.13,49455.37]},"top_customers":[{"CustomerID":"12362","Recency":3,"Frequency":10,"Monetary":5226.23,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12388","Recency":16,"Frequency":6,"Monetary":2780.66,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18283","Recency":4,"Frequency":16,"Monetary":2094.88,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12347","Recency":2,"Frequency":7,"Monetary":4310.0,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18272","Recency":3,"Frequency":6,"Monetary":3078.58,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18219","Recency":3,"Frequency":10,"Monetary":2069.77,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18230","Recency":9,"Frequency":7,"Monetary":2810.2,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18223","Recency":5,"Frequency":14,"Monetary":6484.54,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18210","Recency":2,"Frequency":6,"Monetary":2621.38,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18198","Recency":4,"Frequency":17,"Monetary":5425.56,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18229","Recency":12,"Frequency":20,"Monetary":7276.9,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14135","Recency":2,"Frequency":15,"Monetary":4690.31,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14085","Recency":2,"Frequency":18,"Monetary":4448.54,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14056","Recency":1,"Frequency":23,"Monetary":8214.65,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14180","Recency":11,"Frequency":25,"Monetary":4748.52,"RFM_Score":12,"Segment":"Champions"}],"seg_health":[{"Segment":"Champions","Count":1268,"Pct":"29.2%","AvgRecency":19,"AvgFrequency":9.9,"AvgMonetary":5397.51},{"Segment":"Loyal Customers","Count":843,"Pct":"19.4%","AvgRecency":52,"AvgFrequency":3.2,"AvgMonetary":1249.62},{"Segment":"Potential Loyalist","Count":936,"Pct":"21.6%","AvgRecency":87,"AvgFrequency":1.9,"AvgMonetary":699.06},{"Segment":"At Risk","Count":988,"Pct":"22.8%","AvgRecency":171,"AvgFrequency":1.2,"AvgMonetary":313.92},{"Segment":"Lost Customers","Count":303,"Pct":"7.0%","AvgRecency":267,"AvgFrequency":1.0,"AvgMonetary":163.22}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[885,417,380,452,300,284,242,188,169,299,358,323,41]},"cust_by_country":{"labels":["United Kingdom","Germany","France","Spain","Belgium","Switzerland","Portugal","Italy","Finland","Austria"],"values":[3920,94,87,30,25,21,19,14,12,11]}},"United Kingdom":{"kpi":{"revenue":7308391.55,"customers":3920,"orders":16646,"aov":439.05},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[498661.85,442190.06,355655.63,467198.59,409559.14,551568.82,524915.48,485612.25,498453.32,796780.27,824766.22,980645.75,472384.17]},"country":{"labels":["United Kingdom"],"values":[7308391.55]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[2553,2887,3091,3599,2478,2038]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[1138,762,834,911,275],"revenue":[5536756.78,909148.12,542377.77,275314.33,44794.55]},"top_customers":[{"CustomerID":"12839","Recency":3,"Frequency":14,"Monetary":5591.42,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12841","Recency":5,"Frequency":25,"Monetary":4022.35,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18283","Recency":4,"Frequency":16,"Monetary":2094.88,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12747","Recency":2,"Frequency":11,"Monetary":4196.01,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12748","Recency":1,"Frequency":209,"Monetary":33719.73,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12856","Recency":8,"Frequency":6,"Monetary":2179.93,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18230","Recency":9,"Frequency":7,"Monetary":2810.2,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"18229","Recency":12,"Frequency":20,"Monetary":7276.9,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14534","Recency":3,"Frequency":18,"Monetary":4447.05,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14527","Recency":3,"Frequency":55,"Monetary":8508.82,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14515","Recency":18,"Frequency":6,"Monetary":2102.09,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14562","Recency":4,"Frequency":18,"Monetary":5074.77,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14572","Recency":3,"Frequency":7,"Monetary":2832.84,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14560","Recency":7,"Frequency":22,"Monetary":2237.77,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14546","Recency":5,"Frequency":5,"Monetary":2578.09,"RFM_Score":12,"Segment":"Champions"}],"seg_health":[{"Segment":"Champions","Count":1138,"Pct":"29.0%","AvgRecency":19,"AvgFrequency":9.8,"AvgMonetary":4865.34},{"Segment":"Loyal Customers","Count":762,"Pct":"19.4%","AvgRecency":51,"AvgFrequency":3.3,"AvgMonetary":1193.11},{"Segment":"Potential Loyalist","Count":834,"Pct":"21.3%","AvgRecency":85,"AvgFrequency":1.9,"AvgMonetary":650.33},{"Segment":"At Risk","Count":911,"Pct":"23.2%","AvgRecency":170,"AvgFrequency":1.2,"AvgMonetary":302.21},{"Segment":"Lost Customers","Count":275,"Pct":"7.0%","AvgRecency":264,"AvgFrequency":1.0,"AvgMonetary":162.89}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[815,358,340,419,277,256,214,169,141,276,324,297,34]},"cust_by_country":{"labels":["United Kingdom"],"values":[3920]}},"Australia":{"kpi":{"revenue":138521.31,"customers":9,"orders":57,"aov":2430.2},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11"],"values":[1032.85,9017.71,14695.42,17223.99,771.6,13638.41,25187.77,4964.38,22489.2,5106.73,17150.53,7242.72]},"country":{"labels":["Australia"],"values":[138521.31]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[7,8,14,16,9,3]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[3,3,2,1,0],"revenue":[133209.86,2342.45,2567.1,401.9,0]},"top_customers":[{"CustomerID":"12388","Recency":16,"Frequency":6,"Monetary":2780.66,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12431","Recency":36,"Frequency":15,"Monetary":6487.45,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12415","Recency":24,"Frequency":21,"Monetary":124914.53,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12422","Recency":96,"Frequency":3,"Monetary":803.56,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12393","Recency":72,"Frequency":4,"Monetary":1582.6,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"16321","Recency":72,"Frequency":5,"Monetary":373.65,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12424","Recency":163,"Frequency":2,"Monetary":1760.96,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12434","Recency":85,"Frequency":2,"Monetary":806.14,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12386","Recency":338,"Frequency":2,"Monetary":401.9,"RFM_Score":5,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":3,"Pct":"33.3%","AvgRecency":25,"AvgFrequency":14.0,"AvgMonetary":44727.55},{"Segment":"Loyal Customers","Count":3,"Pct":"33.3%","AvgRecency":80,"AvgFrequency":4.0,"AvgMonetary":919.94},{"Segment":"Potential Loyalist","Count":2,"Pct":"22.2%","AvgRecency":124,"AvgFrequency":2.0,"AvgMonetary":1283.55},{"Segment":"At Risk","Count":1,"Pct":"11.1%","AvgRecency":338,"AvgFrequency":2.0,"AvgMonetary":401.9},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11"],"values":[2,5,0,1,0,0,1,0,0,0,0,0]},"cust_by_country":{"labels":["Australia"],"values":[9]}},"Austria":{"kpi":{"revenue":10198.68,"customers":11,"orders":17,"aov":599.92},"monthly":{"labels":["Dec-10","Feb-11","Mar-11","Apr-11","May-11","Jul-11","Aug-11","Oct-11","Nov-11","Dec-11"],"values":[277.2,518.36,1708.12,680.78,1249.43,1191.95,1516.08,1043.78,1329.78,683.2]},"country":{"labels":["Austria"],"values":[10198.68]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[3,5,2,3,3,1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,3,3,2,1],"revenue":[0,5398.35,2012.43,1906.68,166.04]},"top_customers":[{"CustomerID":"12358","Recency":2,"Frequency":2,"Monetary":1168.06,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12360","Recency":52,"Frequency":3,"Monetary":2662.06,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12865","Recency":26,"Frequency":2,"Monetary":1568.23,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12374","Recency":25,"Frequency":1,"Monetary":742.93,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12414","Recency":217,"Frequency":3,"Monetary":562.41,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12453","Recency":134,"Frequency":1,"Monetary":707.09,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12818","Recency":262,"Frequency":1,"Monetary":1542.08,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12373","Recency":311,"Frequency":1,"Monetary":364.6,"RFM_Score":4,"Segment":"At Risk"},{"CustomerID":"12817","Recency":281,"Frequency":1,"Monetary":166.04,"RFM_Score":3,"Segment":"Lost Customers"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":3,"Pct":"33.3%","AvgRecency":26,"AvgFrequency":2.3,"AvgMonetary":1799.45},{"Segment":"Potential Loyalist","Count":3,"Pct":"33.3%","AvgRecency":125,"AvgFrequency":1.7,"AvgMonetary":670.81},{"Segment":"At Risk","Count":2,"Pct":"22.2%","AvgRecency":286,"AvgFrequency":1.0,"AvgMonetary":953.34},{"Segment":"Lost Customers","Count":1,"Pct":"11.1%","AvgRecency":281,"AvgFrequency":1.0,"AvgMonetary":166.04}],"new_customers":{"labels":["Dec-10","Feb-11","Mar-11","Apr-11","May-11","Jul-11","Aug-11","Oct-11","Nov-11","Dec-11"],"values":[1,2,2,1,1,2,1,0,1,0]},"cust_by_country":{"labels":["Austria"],"values":[11]}},"Bahrain":{"kpi":{"revenue":548.4,"customers":2,"orders":2,"aov":274.2},"monthly":{"labels":["May-11"],"values":[548.4]},"country":{"labels":["Bahrain"],"values":[548.4]},"weekday":{"labels":["Monday","Thursday"],"values":[1,1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,0,0,1,1],"revenue":[0,0,0,459.4,89.0]},"top_customers":[{"CustomerID":"12355","Recency":214,"Frequency":1,"Monetary":459.4,"RFM_Score":4,"Segment":"At Risk"},{"CustomerID":"12353","Recency":204,"Frequency":1,"Monetary":89.0,"RFM_Score":3,"Segment":"Lost Customers"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"At Risk","Count":1,"Pct":"50.0%","AvgRecency":214,"AvgFrequency":1.0,"AvgMonetary":459.4},{"Segment":"Lost Customers","Count":1,"Pct":"50.0%","AvgRecency":204,"AvgFrequency":1.0,"AvgMonetary":89.0}],"new_customers":{"labels":["May-11"],"values":[2]},"cust_by_country":{"labels":["Bahrain"],"values":[2]}},"Belgium":{"kpi":{"revenue":41196.34,"customers":25,"orders":98,"aov":420.37},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[1809.91,1200.2,2181.07,3351.98,1989.48,2732.4,4274.82,2475.57,3554.02,4208.02,5685.38,6315.76,1417.73]},"country":{"labels":["Belgium"],"values":[41196.34]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[13,16,15,25,23,6]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[10,6,2,3,3],"revenue":[27230.89,9674.1,1233.32,1585.45,499.8]},"top_customers":[{"CustomerID":"12362","Recency":3,"Frequency":10,"Monetary":5226.23,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12417","Recency":3,"Frequency":9,"Monetary":3649.1,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12423","Recency":1,"Frequency":8,"Monetary":1859.31,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12464","Recency":10,"Frequency":8,"Monetary":1212.05,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12395","Recency":19,"Frequency":12,"Monetary":3018.63,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12364","Recency":8,"Frequency":4,"Monetary":1313.1,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12380","Recency":22,"Frequency":4,"Monetary":2724.81,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12407","Recency":50,"Frequency":5,"Monetary":1708.12,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12408","Recency":33,"Frequency":5,"Monetary":2888.55,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12449","Recency":22,"Frequency":4,"Monetary":4067.29,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12465","Recency":17,"Frequency":2,"Monetary":742.19,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12397","Recency":36,"Frequency":2,"Monetary":2409.9,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12383","Recency":185,"Frequency":5,"Monetary":1850.56,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12876","Recency":58,"Frequency":2,"Monetary":2218.02,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12399","Recency":119,"Frequency":4,"Monetary":1108.65,"RFM_Score":8,"Segment":"Loyal Customers"}],"seg_health":[{"Segment":"Champions","Count":10,"Pct":"41.7%","AvgRecency":17,"AvgFrequency":6.9,"AvgMonetary":2766.72},{"Segment":"Loyal Customers","Count":6,"Pct":"25.0%","AvgRecency":78,"AvgFrequency":3.2,"AvgMonetary":1612.35},{"Segment":"Potential Loyalist","Count":2,"Pct":"8.3%","AvgRecency":73,"AvgFrequency":2.0,"AvgMonetary":1062.36},{"Segment":"At Risk","Count":3,"Pct":"12.5%","AvgRecency":202,"AvgFrequency":1.0,"AvgMonetary":528.48},{"Segment":"Lost Customers","Count":3,"Pct":"12.5%","AvgRecency":304,"AvgFrequency":1.0,"AvgMonetary":166.6}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[4,1,5,4,2,2,4,1,1,1,0,0,0]},"cust_by_country":{"labels":["Belgium"],"values":[25]}},"Brazil":{"kpi":{"revenue":1143.6,"customers":1,"orders":1,"aov":1143.6},"monthly":{"labels":["Apr-11"],"values":[1143.6]},"country":{"labels":["Brazil"],"values":[1143.6]},"weekday":{"labels":["Friday"],"values":[1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,0,0,1,0],"revenue":[0,0,0,1143.6,0]},"top_customers":[{"CustomerID":"12769","Recency":239,"Frequency":1,"Monetary":1143.6,"RFM_Score":5,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"At Risk","Count":1,"Pct":"100.0%","AvgRecency":239,"AvgFrequency":1.0,"AvgMonetary":1143.6},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Apr-11"],"values":[1]},"cust_by_country":{"labels":["Brazil"],"values":[1]}},"Canada":{"kpi":{"revenue":3666.38,"customers":4,"orders":6,"aov":611.06},"monthly":{"labels":["Mar-11","May-11","Jun-11","Jul-11","Aug-11"],"values":[140.54,534.24,1171.46,1768.58,51.56]},"country":{"labels":["Canada"],"values":[3666.38]},"weekday":{"labels":["Monday","Wednesday","Thursday","Friday"],"values":[3,1,1,1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,1,0,2,1],"revenue":[0,2940.04,0,585.8,140.54]},"top_customers":[{"CustomerID":"17444","Recency":148,"Frequency":3,"Monetary":2940.04,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"17443","Recency":220,"Frequency":1,"Monetary":534.24,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"17844","Recency":107,"Frequency":1,"Monetary":51.56,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"15388","Recency":270,"Frequency":1,"Monetary":140.54,"RFM_Score":3,"Segment":"Lost Customers"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":1,"Pct":"25.0%","AvgRecency":148,"AvgFrequency":3.0,"AvgMonetary":2940.04},{"Segment":"Potential Loyalist","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"At Risk","Count":2,"Pct":"50.0%","AvgRecency":163,"AvgFrequency":1.0,"AvgMonetary":292.9},{"Segment":"Lost Customers","Count":1,"Pct":"25.0%","AvgRecency":270,"AvgFrequency":1.0,"AvgMonetary":140.54}],"new_customers":{"labels":["Mar-11","May-11","Jun-11","Jul-11","Aug-11"],"values":[1,1,1,0,1]},"cust_by_country":{"labels":["Canada"],"values":[4]}},"Channel Islands":{"kpi":{"revenue":20450.44,"customers":9,"orders":26,"aov":786.56},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[363.53,675.58,1784.71,3509.33,293.0,1207.24,2060.03,4896.78,1323.75,2623.32,1514.77,198.4]},"country":{"labels":["Channel Islands"],"values":[20450.44]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[4,5,6,5,3,3]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[2,3,3,1,0],"revenue":[9394.7,5885.68,4806.53,363.53,0]},"top_customers":[{"CustomerID":"14931","Recency":5,"Frequency":5,"Monetary":1257.68,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"14936","Recency":34,"Frequency":8,"Monetary":8137.02,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"14930","Recency":109,"Frequency":3,"Monetary":2372.86,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"14937","Recency":57,"Frequency":3,"Monetary":1621.88,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"14934","Recency":82,"Frequency":2,"Monetary":1890.94,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"14442","Recency":205,"Frequency":2,"Monetary":1589.82,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"14566","Recency":111,"Frequency":1,"Monetary":1432.0,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"14935","Recency":297,"Frequency":1,"Monetary":1784.71,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"14932","Recency":366,"Frequency":1,"Monetary":363.53,"RFM_Score":4,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":2,"Pct":"22.2%","AvgRecency":19,"AvgFrequency":6.5,"AvgMonetary":4697.35},{"Segment":"Loyal Customers","Count":3,"Pct":"33.3%","AvgRecency":82,"AvgFrequency":2.7,"AvgMonetary":1961.89},{"Segment":"Potential Loyalist","Count":3,"Pct":"33.3%","AvgRecency":204,"AvgFrequency":1.3,"AvgMonetary":1602.18},{"Segment":"At Risk","Count":1,"Pct":"11.1%","AvgRecency":366,"AvgFrequency":1.0,"AvgMonetary":363.53},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[1,1,1,3,1,0,0,2,0,0,0,0]},"cust_by_country":{"labels":["Channel Islands"],"values":[9]}},"Cyprus":{"kpi":{"revenue":13590.38,"customers":8,"orders":16,"aov":849.4},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Jun-11","Sep-11","Oct-11","Nov-11"],"values":[1590.82,547.5,4334.24,938.39,1109.32,196.35,4412.87,460.89]},"country":{"labels":["Cyprus"],"values":[13590.38]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday"],"values":[5,2,3,3,3]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[1,1,1,2,1],"revenue":[3268.49,6372.58,460.89,1241.77,155.05]},"top_customers":[{"CustomerID":"12370","Recency":51,"Frequency":4,"Monetary":3545.69,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12359","Recency":58,"Frequency":4,"Monetary":6372.58,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12391","Recency":22,"Frequency":1,"Monetary":460.89,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12365","Recency":291,"Frequency":2,"Monetary":641.38,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12420","Recency":64,"Frequency":1,"Monetary":600.39,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"13809","Recency":305,"Frequency":1,"Monetary":155.05,"RFM_Score":3,"Segment":"Lost Customers"}],"seg_health":[{"Segment":"Champions","Count":1,"Pct":"16.7%","AvgRecency":51,"AvgFrequency":4.0,"AvgMonetary":3545.69},{"Segment":"Loyal Customers","Count":1,"Pct":"16.7%","AvgRecency":58,"AvgFrequency":4.0,"AvgMonetary":6372.58},{"Segment":"Potential Loyalist","Count":1,"Pct":"16.7%","AvgRecency":22,"AvgFrequency":1.0,"AvgMonetary":460.89},{"Segment":"At Risk","Count":2,"Pct":"33.3%","AvgRecency":177,"AvgFrequency":1.5,"AvgMonetary":620.88},{"Segment":"Lost Customers","Count":1,"Pct":"16.7%","AvgRecency":305,"AvgFrequency":1.0,"AvgMonetary":155.05}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Jun-11","Sep-11","Oct-11","Nov-11"],"values":[1,1,3,0,0,1,1,1]},"cust_by_country":{"labels":["Cyprus"],"values":[8]}},"Czech Republic":{"kpi":{"revenue":826.74,"customers":1,"orders":2,"aov":413.37},"monthly":{"labels":["Feb-11","Oct-11"],"values":[549.26,277.48]},"country":{"labels":["Czech Republic"],"values":[826.74]},"weekday":{"labels":["Monday","Friday"],"values":[1,1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,0,1,0,0],"revenue":[0,0,826.74,0,0]},"top_customers":[{"CustomerID":"12781","Recency":64,"Frequency":2,"Monetary":826.74,"RFM_Score":7,"Segment":"Potential Loyalist"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":1,"Pct":"100.0%","AvgRecency":64,"AvgFrequency":2.0,"AvgMonetary":826.74},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Feb-11","Oct-11"],"values":[1,0]},"cust_by_country":{"labels":["Czech Republic"],"values":[1]}},"Denmark":{"kpi":{"revenue":18955.34,"customers":9,"orders":18,"aov":1053.07},"monthly":{"labels":["Dec-10","Feb-11","Mar-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[1281.5,399.22,3978.99,515.7,3261.15,376.24,213.15,4570.16,1490.76,2699.57,168.9]},"country":{"labels":["Denmark"],"values":[18955.34]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday"],"values":[4,1,5,6,2]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[1,4,3,0,0],"revenue":[3312.42,13770.11,981.41,0,0]},"top_customers":[{"CustomerID":"12429","Recency":9,"Frequency":4,"Monetary":3750.4,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12406","Recency":22,"Frequency":2,"Monetary":3415.3,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12412","Recency":75,"Frequency":3,"Monetary":1226.88,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12372","Recency":72,"Frequency":3,"Monetary":1298.04,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12435","Recency":80,"Frequency":2,"Monetary":7829.89,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12367","Recency":4,"Frequency":1,"Monetary":168.9,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12403","Recency":50,"Frequency":1,"Monetary":427.7,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"13919","Recency":59,"Frequency":2,"Monetary":384.81,"RFM_Score":6,"Segment":"Potential Loyalist"}],"seg_health":[{"Segment":"Champions","Count":1,"Pct":"12.5%","AvgRecency":9,"AvgFrequency":4.0,"AvgMonetary":3750.4},{"Segment":"Loyal Customers","Count":4,"Pct":"50.0%","AvgRecency":62,"AvgFrequency":2.5,"AvgMonetary":3442.53},{"Segment":"Potential Loyalist","Count":3,"Pct":"37.5%","AvgRecency":37,"AvgFrequency":1.3,"AvgMonetary":327.14},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Feb-11","Mar-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[1,1,1,0,2,0,1,0,2,0,1]},"cust_by_country":{"labels":["Denmark"],"values":[9]}},"EIRE":{"kpi":{"revenue":265545.9,"customers":3,"orders":260,"aov":1021.33},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[8813.88,21904.19,10126.52,21674.36,7570.5,15982.19,19835.99,40905.15,16967.38,40995.49,24317.92,29473.41,6978.92]},"country":{"labels":["EIRE"],"values":[265545.9]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[54,41,47,57,44,17]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[2,1,0,0,0],"revenue":[261204.69,4341.21,0,0,0]},"top_customers":[{"CustomerID":"14156","Recency":10,"Frequency":55,"Monetary":117379.63,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14911","Recency":1,"Frequency":201,"Monetary":143825.06,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"14016","Recency":162,"Frequency":4,"Monetary":4341.21,"RFM_Score":8,"Segment":"Loyal Customers"}],"seg_health":[{"Segment":"Champions","Count":2,"Pct":"66.7%","AvgRecency":5,"AvgFrequency":128.0,"AvgMonetary":130602.34},{"Segment":"Loyal Customers","Count":1,"Pct":"33.3%","AvgRecency":162,"AvgFrequency":4.0,"AvgMonetary":4341.21},{"Segment":"Potential Loyalist","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[3,0,0,0,0,0,0,0,0,0,0,0,0]},"cust_by_country":{"labels":["EIRE"],"values":[3]}},"European Community":{"kpi":{"revenue":1300.25,"customers":1,"orders":4,"aov":325.06},"monthly":{"labels":["Apr-11","Jun-11","Jul-11"],"values":[191.4,432.05,676.8]},"country":{"labels":["European Community"],"values":[1300.25]},"weekday":{"labels":["Monday","Tuesday","Thursday","Sunday"],"values":[1,1,1,1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,1,0,0,0],"revenue":[0,1300.25,0,0,0]},"top_customers":[{"CustomerID":"15108","Recency":142,"Frequency":4,"Monetary":1300.25,"RFM_Score":8,"Segment":"Loyal Customers"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":1,"Pct":"100.0%","AvgRecency":142,"AvgFrequency":4.0,"AvgMonetary":1300.25},{"Segment":"Potential Loyalist","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Apr-11","Jun-11","Jul-11"],"values":[1,0,0]},"cust_by_country":{"labels":["European Community"],"values":[1]}},"Finland":{"kpi":{"revenue":22546.08,"customers":12,"orders":41,"aov":549.9},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[892.8,889.02,205.16,5936.82,1688.92,329.56,2996.73,1376.5,1105.45,2822.12,3070.24,1232.76]},"country":{"labels":["Finland"],"values":[22546.08]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[3,10,5,13,8,2]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[3,3,2,4,0],"revenue":[15179.18,3525.62,1854.39,1986.89,0]},"top_customers":[{"CustomerID":"12664","Recency":8,"Frequency":9,"Monetary":4881.88,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12704","Recency":7,"Frequency":8,"Monetary":2340.84,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12428","Recency":26,"Frequency":9,"Monetary":7956.46,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12348","Recency":75,"Frequency":4,"Monetary":1797.24,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12630","Recency":10,"Frequency":2,"Monetary":1270.88,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12375","Recency":11,"Frequency":2,"Monetary":457.5,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12405","Recency":149,"Frequency":1,"Monetary":1710.39,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12587","Recency":8,"Frequency":1,"Monetary":144.0,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12588","Recency":39,"Frequency":1,"Monetary":214.9,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12582","Recency":239,"Frequency":2,"Monetary":511.36,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12631","Recency":57,"Frequency":1,"Monetary":640.5,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12667","Recency":58,"Frequency":1,"Monetary":620.13,"RFM_Score":5,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":3,"Pct":"25.0%","AvgRecency":13,"AvgFrequency":8.7,"AvgMonetary":5059.73},{"Segment":"Loyal Customers","Count":3,"Pct":"25.0%","AvgRecency":32,"AvgFrequency":2.7,"AvgMonetary":1175.21},{"Segment":"Potential Loyalist","Count":2,"Pct":"16.7%","AvgRecency":78,"AvgFrequency":1.0,"AvgMonetary":927.2},{"Segment":"At Risk","Count":4,"Pct":"33.3%","AvgRecency":98,"AvgFrequency":1.2,"AvgMonetary":496.72},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[1,1,1,1,0,1,1,0,1,4,0,1]},"cust_by_country":{"labels":["Finland"],"values":[12]}},"France":{"kpi":{"revenue":209024.05,"customers":87,"orders":389,"aov":537.34},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[9616.31,17740.12,8515.96,14589.55,5529.61,17614.88,16078.97,10000.19,13810.96,23428.04,33485.45,31337.09,7276.92]},"country":{"labels":["France"],"values":[209024.05]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[58,60,87,77,73,34]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[37,11,14,14,11],"revenue":[182165.66,11809.64,7427.98,5808.53,1812.24]},"top_customers":[{"CustomerID":"12437","Recency":2,"Frequency":18,"Monetary":4951.41,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12490","Recency":5,"Frequency":10,"Monetary":5417.93,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12553","Recency":8,"Frequency":10,"Monetary":3692.28,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12562","Recency":8,"Frequency":7,"Monetary":3781.74,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12682","Recency":4,"Frequency":31,"Monetary":12288.22,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12598","Recency":10,"Frequency":8,"Monetary":3023.08,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12583","Recency":3,"Frequency":15,"Monetary":7281.38,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12727","Recency":11,"Frequency":7,"Monetary":3980.7,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12681","Recency":15,"Frequency":22,"Monetary":13787.54,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12683","Recency":4,"Frequency":15,"Monetary":8476.57,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12684","Recency":8,"Frequency":7,"Monetary":2283.63,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12731","Recency":24,"Frequency":12,"Monetary":18895.91,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12685","Recency":28,"Frequency":6,"Monetary":2863.08,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12714","Recency":9,"Frequency":5,"Monetary":4708.86,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12700","Recency":8,"Frequency":4,"Monetary":4939.99,"RFM_Score":11,"Segment":"Champions"}],"seg_health":[{"Segment":"Champions","Count":37,"Pct":"42.5%","AvgRecency":19,"AvgFrequency":8.2,"AvgMonetary":4923.4},{"Segment":"Loyal Customers","Count":11,"Pct":"12.6%","AvgRecency":48,"AvgFrequency":3.1,"AvgMonetary":1073.6},{"Segment":"Potential Loyalist","Count":14,"Pct":"16.1%","AvgRecency":71,"AvgFrequency":1.7,"AvgMonetary":530.57},{"Segment":"At Risk","Count":14,"Pct":"16.1%","AvgRecency":157,"AvgFrequency":1.1,"AvgMonetary":414.9},{"Segment":"Lost Customers","Count":11,"Pct":"12.6%","AvgRecency":302,"AvgFrequency":1.0,"AvgMonetary":164.75}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[15,17,6,4,4,10,5,3,5,6,5,6,1]},"cust_by_country":{"labels":["France"],"values":[87]}},"Germany":{"kpi":{"revenue":228867.14,"customers":94,"orders":457,"aov":500.8},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[15241.14,16910.84,9581.05,14392.69,12315.54,25751.2,13274.1,16440.98,19220.77,18091.22,31638.42,28025.02,7984.17]},"country":{"labels":["Germany"],"values":[228867.14]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[74,61,75,119,94,34]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[32,20,24,13,5],"revenue":[167930.01,24305.27,30762.12,4927.34,942.4]},"top_customers":[{"CustomerID":"12471","Recency":2,"Frequency":30,"Monetary":19824.05,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12474","Recency":17,"Frequency":18,"Monetary":7375.79,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12476","Recency":16,"Frequency":11,"Monetary":6816.42,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12524","Recency":9,"Frequency":8,"Monetary":4485.72,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12528","Recency":9,"Frequency":6,"Monetary":1933.48,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12569","Recency":2,"Frequency":32,"Monetary":4124.69,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12662","Recency":1,"Frequency":11,"Monetary":3849.78,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12705","Recency":15,"Frequency":9,"Monetary":6868.29,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12720","Recency":3,"Frequency":25,"Monetary":5781.73,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12709","Recency":15,"Frequency":15,"Monetary":9736.52,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12621","Recency":2,"Frequency":20,"Monetary":13689.67,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12619","Recency":16,"Frequency":9,"Monetary":3641.24,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12627","Recency":11,"Frequency":7,"Monetary":4478.53,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12477","Recency":23,"Frequency":6,"Monetary":13219.74,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12518","Recency":1,"Frequency":5,"Monetary":2056.89,"RFM_Score":11,"Segment":"Champions"}],"seg_health":[{"Segment":"Champions","Count":32,"Pct":"34.0%","AvgRecency":16,"AvgFrequency":10.3,"AvgMonetary":5247.81},{"Segment":"Loyal Customers","Count":20,"Pct":"21.3%","AvgRecency":44,"AvgFrequency":3.2,"AvgMonetary":1215.26},{"Segment":"Potential Loyalist","Count":24,"Pct":"25.5%","AvgRecency":107,"AvgFrequency":1.9,"AvgMonetary":1281.75},{"Segment":"At Risk","Count":13,"Pct":"13.8%","AvgRecency":138,"AvgFrequency":1.2,"AvgMonetary":379.03},{"Segment":"Lost Customers","Count":5,"Pct":"5.3%","AvgRecency":301,"AvgFrequency":1.0,"AvgMonetary":188.48}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[18,19,4,5,5,5,3,7,6,6,9,6,1]},"cust_by_country":{"labels":["Germany"],"values":[94]}},"Greece":{"kpi":{"revenue":4760.52,"customers":4,"orders":5,"aov":952.1},"monthly":{"labels":["Jan-11","Mar-11","Apr-11","Jul-11","Dec-11"],"values":[2661.24,387.31,609.74,421.24,680.99]},"country":{"labels":["Greece"],"values":[4760.52]},"weekday":{"labels":["Monday","Tuesday","Friday"],"values":[2,1,2]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,1,2,1,0],"revenue":[0,680.99,3692.22,387.31,0]},"top_customers":[{"CustomerID":"12478","Recency":4,"Frequency":1,"Monetary":680.99,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12717","Recency":151,"Frequency":2,"Monetary":1030.98,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"14439","Recency":320,"Frequency":1,"Monetary":2661.24,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"17508","Recency":281,"Frequency":1,"Monetary":387.31,"RFM_Score":5,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":1,"Pct":"25.0%","AvgRecency":4,"AvgFrequency":1.0,"AvgMonetary":680.99},{"Segment":"Potential Loyalist","Count":2,"Pct":"50.0%","AvgRecency":235,"AvgFrequency":1.5,"AvgMonetary":1846.11},{"Segment":"At Risk","Count":1,"Pct":"25.0%","AvgRecency":281,"AvgFrequency":1.0,"AvgMonetary":387.31},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Jan-11","Mar-11","Apr-11","Jul-11","Dec-11"],"values":[1,1,1,0,1]},"cust_by_country":{"labels":["Greece"],"values":[4]}},"Iceland":{"kpi":{"revenue":4310.0,"customers":1,"orders":7,"aov":615.71},"monthly":{"labels":["Dec-10","Jan-11","Apr-11","Jun-11","Aug-11","Oct-11","Dec-11"],"values":[711.79,475.39,636.25,382.52,584.91,1294.32,224.82]},"country":{"labels":["Iceland"],"values":[4310.0]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday"],"values":[1,2,2,2]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[1,0,0,0,0],"revenue":[4310.0,0,0,0,0]},"top_customers":[{"CustomerID":"12347","Recency":2,"Frequency":7,"Monetary":4310.0,"RFM_Score":12,"Segment":"Champions"}],"seg_health":[{"Segment":"Champions","Count":1,"Pct":"100.0%","AvgRecency":2,"AvgFrequency":7.0,"AvgMonetary":4310.0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Jan-11","Apr-11","Jun-11","Aug-11","Oct-11","Dec-11"],"values":[1,0,0,0,0,0,0]},"cust_by_country":{"labels":["Iceland"],"values":[1]}},"Israel":{"kpi":{"revenue":7221.69,"customers":3,"orders":5,"aov":1444.34},"monthly":{"labels":["Feb-11","Jul-11","Aug-11","Oct-11"],"values":[779.1,1430.75,4873.81,138.03]},"country":{"labels":["Israel"],"values":[7221.69]},"weekday":{"labels":["Tuesday","Wednesday","Thursday"],"values":[2,1,2]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,0,2,1,0],"revenue":[0,0,7083.66,138.03,0]},"top_customers":[{"CustomerID":"12653","Recency":149,"Frequency":2,"Monetary":2209.85,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12688","Recency":114,"Frequency":1,"Monetary":4873.81,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12512","Recency":66,"Frequency":2,"Monetary":138.03,"RFM_Score":5,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":2,"Pct":"66.7%","AvgRecency":131,"AvgFrequency":1.5,"AvgMonetary":3541.83},{"Segment":"At Risk","Count":1,"Pct":"33.3%","AvgRecency":66,"AvgFrequency":2.0,"AvgMonetary":138.03},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Feb-11","Jul-11","Aug-11","Oct-11"],"values":[1,0,1,1]},"cust_by_country":{"labels":["Israel"],"values":[3]}},"Italy":{"kpi":{"revenue":17483.24,"customers":14,"orders":38,"aov":460.09},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[811.5,2402.51,256.0,1806.81,737.83,587.45,202.07,147.1,1990.95,279.8,3489.69,4571.08,200.45]},"country":{"labels":["Italy"],"values":[17483.24]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[5,12,4,9,7,1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[3,3,3,5,0],"revenue":[7775.91,5419.91,1828.08,2459.34,0]},"top_customers":[{"CustomerID":"12584","Recency":4,"Frequency":9,"Monetary":2338.15,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12594","Recency":38,"Frequency":10,"Monetary":3338.22,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12610","Recency":23,"Frequency":5,"Monetary":2099.54,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"14912","Recency":17,"Frequency":2,"Monetary":867.85,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12578","Recency":21,"Frequency":2,"Monetary":2794.51,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12349","Recency":19,"Frequency":1,"Monetary":1757.55,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12552","Recency":39,"Frequency":2,"Monetary":437.82,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12586","Recency":17,"Frequency":1,"Monetary":196.94,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12611","Recency":52,"Frequency":1,"Monetary":1193.32,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12514","Recency":267,"Frequency":1,"Monetary":1017.68,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12618","Recency":22,"Frequency":1,"Monetary":177.31,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12515","Recency":353,"Frequency":1,"Monetary":383.7,"RFM_Score":4,"Segment":"At Risk"},{"CustomerID":"12591","Recency":317,"Frequency":1,"Monetary":452.85,"RFM_Score":4,"Segment":"At Risk"},{"CustomerID":"12725","Recency":371,"Frequency":1,"Monetary":427.8,"RFM_Score":4,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":3,"Pct":"21.4%","AvgRecency":21,"AvgFrequency":8.0,"AvgMonetary":2591.97},{"Segment":"Loyal Customers","Count":3,"Pct":"21.4%","AvgRecency":19,"AvgFrequency":1.7,"AvgMonetary":1806.64},{"Segment":"Potential Loyalist","Count":3,"Pct":"21.4%","AvgRecency":36,"AvgFrequency":1.3,"AvgMonetary":609.36},{"Segment":"At Risk","Count":5,"Pct":"35.7%","AvgRecency":266,"AvgFrequency":1.0,"AvgMonetary":491.87},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[2,3,0,2,1,0,0,0,1,0,2,3,0]},"cust_by_country":{"labels":["Italy"],"values":[14]}},"Japan":{"kpi":{"revenue":37416.37,"customers":8,"orders":19,"aov":1969.28},"monthly":{"labels":["Dec-10","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Sep-11","Oct-11","Nov-11"],"values":[7705.07,5780.81,48.9,6548.5,1351.45,1607.04,3854.4,112.08,1948.04,8460.08]},"country":{"labels":["Japan"],"values":[37416.37]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[2,2,7,2,3,3]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[2,1,2,3,0],"revenue":[28406.43,3010.74,4306.03,1693.17,0]},"top_customers":[{"CustomerID":"12753","Recency":23,"Frequency":6,"Monetary":21429.39,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12798","Recency":10,"Frequency":3,"Monetary":6977.04,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12754","Recency":236,"Frequency":3,"Monetary":3010.74,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12755","Recency":281,"Frequency":2,"Monetary":3811.95,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12763","Recency":138,"Frequency":2,"Monetary":494.08,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12770","Recency":211,"Frequency":1,"Monetary":1351.45,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12812","Recency":45,"Frequency":1,"Monetary":229.64,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12756","Recency":87,"Frequency":1,"Monetary":112.08,"RFM_Score":4,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":2,"Pct":"25.0%","AvgRecency":16,"AvgFrequency":4.5,"AvgMonetary":14203.22},{"Segment":"Loyal Customers","Count":1,"Pct":"12.5%","AvgRecency":236,"AvgFrequency":3.0,"AvgMonetary":3010.74},{"Segment":"Potential Loyalist","Count":2,"Pct":"25.0%","AvgRecency":209,"AvgFrequency":2.0,"AvgMonetary":2153.02},{"Segment":"At Risk","Count":3,"Pct":"37.5%","AvgRecency":114,"AvgFrequency":1.0,"AvgMonetary":564.39},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Sep-11","Oct-11","Nov-11"],"values":[3,1,0,0,1,1,0,1,1,0]},"cust_by_country":{"labels":["Japan"],"values":[8]}},"Lebanon":{"kpi":{"revenue":1693.88,"customers":1,"orders":1,"aov":1693.88},"monthly":{"labels":["Jan-11"],"values":[1693.88]},"country":{"labels":["Lebanon"],"values":[1693.88]},"weekday":{"labels":["Thursday"],"values":[1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,0,1,0,0],"revenue":[0,0,1693.88,0,0]},"top_customers":[{"CustomerID":"12764","Recency":317,"Frequency":1,"Monetary":1693.88,"RFM_Score":6,"Segment":"Potential Loyalist"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":1,"Pct":"100.0%","AvgRecency":317,"AvgFrequency":1.0,"AvgMonetary":1693.88},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Jan-11"],"values":[1]},"cust_by_country":{"labels":["Lebanon"],"values":[1]}},"Lithuania":{"kpi":{"revenue":1661.06,"customers":1,"orders":4,"aov":415.26},"monthly":{"labels":["Dec-10"],"values":[1661.06]},"country":{"labels":["Lithuania"],"values":[1661.06]},"weekday":{"labels":["Wednesday","Sunday"],"values":[1,3]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,0,1,0,0],"revenue":[0,0,1661.06,0,0]},"top_customers":[{"CustomerID":"15332","Recency":366,"Frequency":4,"Monetary":1661.06,"RFM_Score":7,"Segment":"Potential Loyalist"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":1,"Pct":"100.0%","AvgRecency":366,"AvgFrequency":4.0,"AvgMonetary":1661.06},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10"],"values":[1]},"cust_by_country":{"labels":["Lithuania"],"values":[1]}},"Malta":{"kpi":{"revenue":2725.59,"customers":2,"orders":5,"aov":545.12},"monthly":{"labels":["Jun-11","Aug-11","Nov-11"],"values":[863.16,1119.0,743.43]},"country":{"labels":["Malta"],"values":[2725.59]},"weekday":{"labels":["Monday","Wednesday","Thursday"],"values":[2,2,1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[1,0,1,0,0],"revenue":[1820.09,0,905.5,0,0]},"top_customers":[{"CustomerID":"17828","Recency":23,"Frequency":4,"Monetary":1820.09,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"15480","Recency":116,"Frequency":1,"Monetary":905.5,"RFM_Score":6,"Segment":"Potential Loyalist"}],"seg_health":[{"Segment":"Champions","Count":1,"Pct":"50.0%","AvgRecency":23,"AvgFrequency":4.0,"AvgMonetary":1820.09},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":1,"Pct":"50.0%","AvgRecency":116,"AvgFrequency":1.0,"AvgMonetary":905.5},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Jun-11","Aug-11","Nov-11"],"values":[1,1,0]},"cust_by_country":{"labels":["Malta"],"values":[2]}},"Netherlands":{"kpi":{"revenue":285446.34,"customers":9,"orders":94,"aov":3036.66},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[8784.48,26611.16,23011.91,22416.49,2976.56,29185.88,26858.09,26.02,40327.81,26937.26,40708.65,25874.01,11728.02]},"country":{"labels":["Netherlands"],"values":[285446.34]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[9,22,22,24,15,2]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[3,2,0,3,1],"revenue":[282414.29,1995.1,0,844.35,192.6]},"top_customers":[{"CustomerID":"14646","Recency":2,"Frequency":73,"Monetary":280206.02,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12778","Recency":20,"Frequency":6,"Monetary":822.23,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12775","Recency":17,"Frequency":5,"Monetary":1386.04,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12787","Recency":10,"Frequency":3,"Monetary":463.66,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12759","Recency":52,"Frequency":3,"Monetary":1531.44,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12789","Recency":65,"Frequency":1,"Monetary":91.85,"RFM_Score":4,"Segment":"At Risk"},{"CustomerID":"12790","Recency":192,"Frequency":1,"Monetary":324.92,"RFM_Score":4,"Segment":"At Risk"},{"CustomerID":"12802","Recency":187,"Frequency":1,"Monetary":427.58,"RFM_Score":4,"Segment":"At Risk"},{"CustomerID":"12791","Recency":374,"Frequency":1,"Monetary":192.6,"RFM_Score":3,"Segment":"Lost Customers"}],"seg_health":[{"Segment":"Champions","Count":3,"Pct":"33.3%","AvgRecency":13,"AvgFrequency":28.0,"AvgMonetary":94138.1},{"Segment":"Loyal Customers","Count":2,"Pct":"22.2%","AvgRecency":31,"AvgFrequency":3.0,"AvgMonetary":997.55},{"Segment":"Potential Loyalist","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"At Risk","Count":3,"Pct":"33.3%","AvgRecency":148,"AvgFrequency":1.0,"AvgMonetary":281.45},{"Segment":"Lost Customers","Count":1,"Pct":"11.1%","AvgRecency":374,"AvgFrequency":1.0,"AvgMonetary":192.6}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[2,1,1,1,0,2,1,0,0,0,1,0,0]},"cust_by_country":{"labels":["Netherlands"],"values":[9]}},"Norway":{"kpi":{"revenue":36165.44,"customers":10,"orders":36,"aov":1004.6},"monthly":{"labels":["Dec-10","Feb-11","Mar-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[3787.12,630.9,1265.31,5886.86,890.07,2025.81,8678.94,3687.23,6527.5,2785.7]},"country":{"labels":["Norway"],"values":[36165.44]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[4,6,10,6,9,1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[6,0,1,3,0],"revenue":[30698.85,0,4366.78,1099.81,0]},"top_customers":[{"CustomerID":"12433","Recency":1,"Frequency":7,"Monetary":13375.87,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12352","Recency":36,"Frequency":8,"Monetary":2506.04,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12381","Recency":5,"Frequency":5,"Monetary":1845.31,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12444","Recency":21,"Frequency":5,"Monetary":5005.46,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12432","Recency":43,"Frequency":5,"Monetary":5059.32,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12438","Recency":14,"Frequency":2,"Monetary":2906.85,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12752","Recency":81,"Frequency":1,"Monetary":4366.78,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12430","Recency":43,"Frequency":1,"Monetary":256.4,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12436","Recency":100,"Frequency":1,"Monetary":509.01,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12350","Recency":310,"Frequency":1,"Monetary":334.4,"RFM_Score":4,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":6,"Pct":"60.0%","AvgRecency":20,"AvgFrequency":5.3,"AvgMonetary":5116.47},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":1,"Pct":"10.0%","AvgRecency":81,"AvgFrequency":1.0,"AvgMonetary":4366.78},{"Segment":"At Risk","Count":3,"Pct":"30.0%","AvgRecency":151,"AvgFrequency":1.0,"AvgMonetary":366.6},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Feb-11","Mar-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[1,2,0,2,1,1,2,1,0,0]},"cust_by_country":{"labels":["Norway"],"values":[10]}},"Poland":{"kpi":{"revenue":7334.65,"customers":6,"orders":19,"aov":386.03},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Nov-11"],"values":[248.16,613.22,604.05,317.78,705.84,1522.37,343.65,687.3,401.8,529.25,1361.23]},"country":{"labels":["Poland"],"values":[7334.65]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday"],"values":[3,4,5,2,5]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[1,1,2,2,0],"revenue":[3981.36,1315.83,1635.66,401.8,0]},"top_customers":[{"CustomerID":"12779","Recency":38,"Frequency":8,"Monetary":3981.36,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12576","Recency":36,"Frequency":5,"Monetary":1315.83,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12816","Recency":96,"Frequency":2,"Monetary":572.2,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12815","Recency":148,"Frequency":2,"Monetary":1063.46,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12750","Recency":129,"Frequency":1,"Monetary":275.88,"RFM_Score":4,"Segment":"At Risk"},{"CustomerID":"12814","Recency":102,"Frequency":1,"Monetary":125.92,"RFM_Score":4,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":1,"Pct":"16.7%","AvgRecency":38,"AvgFrequency":8.0,"AvgMonetary":3981.36},{"Segment":"Loyal Customers","Count":1,"Pct":"16.7%","AvgRecency":36,"AvgFrequency":5.0,"AvgMonetary":1315.83},{"Segment":"Potential Loyalist","Count":2,"Pct":"33.3%","AvgRecency":122,"AvgFrequency":2.0,"AvgMonetary":817.83},{"Segment":"At Risk","Count":2,"Pct":"33.3%","AvgRecency":115,"AvgFrequency":1.0,"AvgMonetary":200.9},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Nov-11"],"values":[1,0,1,0,0,1,1,0,2,0,0]},"cust_by_country":{"labels":["Poland"],"values":[6]}},"Portugal":{"kpi":{"revenue":33439.89,"customers":19,"orders":57,"aov":586.66},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[2439.97,4055.71,1213.9,2660.85,1687.75,4202.23,884.46,2287.85,1221.4,1433.22,5899.46,2644.9,2808.19]},"country":{"labels":["Portugal"],"values":[33439.89]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[16,5,12,13,8,3]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[6,3,5,4,1],"revenue":[24113.51,3849.66,3475.41,1747.28,254.03]},"top_customers":[{"CustomerID":"12757","Recency":16,"Frequency":13,"Monetary":7857.1,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12783","Recency":2,"Frequency":6,"Monetary":2225.91,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12766","Recency":4,"Frequency":7,"Monetary":6989.63,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12782","Recency":5,"Frequency":5,"Monetary":2330.92,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12356","Recency":23,"Frequency":3,"Monetary":2811.43,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12762","Recency":8,"Frequency":2,"Monetary":1898.52,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12784","Recency":9,"Frequency":2,"Monetary":574.42,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12808","Recency":37,"Frequency":3,"Monetary":483.65,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12758","Recency":117,"Frequency":2,"Monetary":2791.59,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12794","Recency":53,"Frequency":2,"Monetary":860.41,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12425","Recency":78,"Frequency":1,"Monetary":777.2,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12811","Recency":261,"Frequency":3,"Monetary":514.85,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12772","Recency":60,"Frequency":1,"Monetary":892.47,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12795","Recency":19,"Frequency":1,"Monetary":430.48,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12793","Recency":335,"Frequency":2,"Monetary":545.48,"RFM_Score":5,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":6,"Pct":"31.6%","AvgRecency":9,"AvgFrequency":6.0,"AvgMonetary":4018.92},{"Segment":"Loyal Customers","Count":3,"Pct":"15.8%","AvgRecency":54,"AvgFrequency":2.3,"AvgMonetary":1283.22},{"Segment":"Potential Loyalist","Count":5,"Pct":"26.3%","AvgRecency":94,"AvgFrequency":1.6,"AvgMonetary":695.08},{"Segment":"At Risk","Count":4,"Pct":"21.1%","AvgRecency":283,"AvgFrequency":1.2,"AvgMonetary":436.82},{"Segment":"Lost Customers","Count":1,"Pct":"5.3%","AvgRecency":366,"AvgFrequency":1.0,"AvgMonetary":254.03}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[6,1,1,2,0,1,1,0,0,3,1,3,0]},"cust_by_country":{"labels":["Portugal"],"values":[19]}},"RSA":{"kpi":{"revenue":1002.31,"customers":1,"orders":1,"aov":1002.31},"monthly":{"labels":["Oct-11"],"values":[1002.31]},"country":{"labels":["RSA"],"values":[1002.31]},"weekday":{"labels":["Thursday"],"values":[1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,0,1,0,0],"revenue":[0,0,1002.31,0,0]},"top_customers":[{"CustomerID":"12446","Recency":58,"Frequency":1,"Monetary":1002.31,"RFM_Score":6,"Segment":"Potential Loyalist"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":1,"Pct":"100.0%","AvgRecency":58,"AvgFrequency":1.0,"AvgMonetary":1002.31},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Oct-11"],"values":[1]},"cust_by_country":{"labels":["RSA"],"values":[1]}},"Saudi Arabia":{"kpi":{"revenue":145.92,"customers":1,"orders":1,"aov":145.92},"monthly":{"labels":["Feb-11"],"values":[145.92]},"country":{"labels":["Saudi Arabia"],"values":[145.92]},"weekday":{"labels":["Thursday"],"values":[1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,0,0,0,1],"revenue":[0,0,0,0,145.92]},"top_customers":[{"CustomerID":"12565","Recency":289,"Frequency":1,"Monetary":145.92,"RFM_Score":3,"Segment":"Lost Customers"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":1,"Pct":"100.0%","AvgRecency":289,"AvgFrequency":1.0,"AvgMonetary":145.92}],"new_customers":{"labels":["Feb-11"],"values":[1]},"cust_by_country":{"labels":["Saudi Arabia"],"values":[1]}},"Singapore":{"kpi":{"revenue":21279.29,"customers":1,"orders":7,"aov":3039.9},"monthly":{"labels":["Jan-11","Apr-11","Jul-11","Oct-11"],"values":[2053.07,8209.58,3949.32,7067.32]},"country":{"labels":["Singapore"],"values":[21279.29]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Friday"],"values":[3,2,1,1]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[1,0,0,0,0],"revenue":[21279.29,0,0,0,0]},"top_customers":[{"CustomerID":"12744","Recency":52,"Frequency":7,"Monetary":21279.29,"RFM_Score":10,"Segment":"Champions"}],"seg_health":[{"Segment":"Champions","Count":1,"Pct":"100.0%","AvgRecency":52,"AvgFrequency":7.0,"AvgMonetary":21279.29},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Jan-11","Apr-11","Jul-11","Oct-11"],"values":[1,0,0,0]},"cust_by_country":{"labels":["Singapore"],"values":[1]}},"Spain":{"kpi":{"revenue":61577.11,"customers":30,"orders":90,"aov":684.19},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[1843.73,10086.09,2114.5,5363.15,1785.65,3257.6,3333.21,7624.92,3346.91,5189.24,8636.94,8678.96,316.21]},"country":{"labels":["Spain"],"values":[61577.11]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[15,13,17,22,13,10]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[8,5,10,4,2],"revenue":[41841.91,8360.95,9056.27,1618.48,263.2]},"top_customers":[{"CustomerID":"12484","Recency":33,"Frequency":6,"Monetary":4541.72,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"17097","Recency":2,"Frequency":8,"Monetary":954.42,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12557","Recency":16,"Frequency":5,"Monetary":11990.96,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12540","Recency":20,"Frequency":17,"Monetary":13400.24,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12455","Recency":73,"Frequency":6,"Monetary":2466.86,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12539","Recency":22,"Frequency":4,"Monetary":5568.35,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12421","Recency":16,"Frequency":4,"Monetary":807.04,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12597","Recency":19,"Frequency":4,"Monetary":3811.22,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12541","Recency":30,"Frequency":3,"Monetary":981.18,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12502","Recency":96,"Frequency":5,"Monetary":3723.87,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12546","Recency":47,"Frequency":2,"Monetary":1161.5,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12507","Recency":134,"Frequency":3,"Monetary":1304.81,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12462","Recency":19,"Frequency":2,"Monetary":1189.59,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12596","Recency":51,"Frequency":2,"Monetary":618.27,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12556","Recency":50,"Frequency":2,"Monetary":603.71,"RFM_Score":7,"Segment":"Potential Loyalist"}],"seg_health":[{"Segment":"Champions","Count":8,"Pct":"27.6%","AvgRecency":25,"AvgFrequency":6.8,"AvgMonetary":5442.6},{"Segment":"Loyal Customers","Count":5,"Pct":"17.2%","AvgRecency":65,"AvgFrequency":3.0,"AvgMonetary":1672.19},{"Segment":"Potential Loyalist","Count":10,"Pct":"34.5%","AvgRecency":56,"AvgFrequency":1.4,"AvgMonetary":905.63},{"Segment":"At Risk","Count":4,"Pct":"13.8%","AvgRecency":152,"AvgFrequency":1.5,"AvgMonetary":404.62},{"Segment":"Lost Customers","Count":2,"Pct":"6.9%","AvgRecency":262,"AvgFrequency":1.0,"AvgMonetary":131.6}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[4,4,3,4,3,0,3,1,0,2,2,3,1]},"cust_by_country":{"labels":["Spain"],"values":[30]}},"Sweden":{"kpi":{"revenue":38378.33,"customers":8,"orders":36,"aov":1066.06},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[3834.3,3486.32,509.5,4720.58,809.1,2681.98,832.0,6802.09,1400.86,4575.21,5766.16,2722.23,238.0]},"country":{"labels":["Sweden"],"values":[38378.33]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[6,7,4,8,7,4]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[3,1,1,3,0],"revenue":[35723.19,957.59,671.69,1025.86,0]},"top_customers":[{"CustomerID":"12483","Recency":17,"Frequency":8,"Monetary":2484.98,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"17404","Recency":4,"Frequency":15,"Monetary":31906.82,"RFM_Score":12,"Segment":"Champions"},{"CustomerID":"12676","Recency":25,"Frequency":6,"Monetary":1331.39,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12697","Recency":29,"Frequency":3,"Monetary":957.59,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12638","Recency":33,"Frequency":1,"Monetary":671.69,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12715","Recency":106,"Frequency":1,"Monetary":353.86,"RFM_Score":5,"Segment":"At Risk"},{"CustomerID":"12641","Recency":115,"Frequency":1,"Monetary":185.9,"RFM_Score":4,"Segment":"At Risk"},{"CustomerID":"12639","Recency":239,"Frequency":1,"Monetary":486.1,"RFM_Score":4,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":3,"Pct":"37.5%","AvgRecency":15,"AvgFrequency":9.7,"AvgMonetary":11907.73},{"Segment":"Loyal Customers","Count":1,"Pct":"12.5%","AvgRecency":29,"AvgFrequency":3.0,"AvgMonetary":957.59},{"Segment":"Potential Loyalist","Count":1,"Pct":"12.5%","AvgRecency":33,"AvgFrequency":1.0,"AvgMonetary":671.69},{"Segment":"At Risk","Count":3,"Pct":"37.5%","AvgRecency":153,"AvgFrequency":1.0,"AvgMonetary":341.95},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11","Dec-11"],"values":[1,1,1,0,1,0,1,0,2,0,0,1,0]},"cust_by_country":{"labels":["Sweden"],"values":[8]}},"Switzerland":{"kpi":{"revenue":56443.95,"customers":21,"orders":51,"aov":1106.74},"monthly":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11"],"values":[1304.92,4231.23,2654.92,1870.23,2076.94,3610.01,7904.15,3762.65,4969.89,8284.86,7655.19,8118.96]},"country":{"labels":["Switzerland"],"values":[56443.95]},"weekday":{"labels":["Monday","Tuesday","Wednesday","Thursday","Friday","Sunday"],"values":[4,7,16,7,14,3]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[4,6,7,3,0],"revenue":[17811.44,25262.34,10325.28,2627.53,0]},"top_customers":[{"CustomerID":"12451","Recency":11,"Frequency":5,"Monetary":9035.52,"RFM_Score":11,"Segment":"Champions"},{"CustomerID":"12457","Recency":66,"Frequency":7,"Monetary":2363.23,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12456","Recency":44,"Frequency":3,"Monetary":3181.04,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"13520","Recency":59,"Frequency":6,"Monetary":3624.35,"RFM_Score":10,"Segment":"Champions"},{"CustomerID":"12409","Recency":79,"Frequency":3,"Monetary":11072.67,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"13505","Recency":73,"Frequency":4,"Monetary":4393.63,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12371","Recency":45,"Frequency":2,"Monetary":1887.96,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12357","Recency":33,"Frequency":1,"Monetary":6207.67,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"13492","Recency":136,"Frequency":3,"Monetary":1269.84,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12452","Recency":17,"Frequency":2,"Monetary":430.57,"RFM_Score":8,"Segment":"Loyal Customers"},{"CustomerID":"12461","Recency":94,"Frequency":2,"Monetary":826.88,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12378","Recency":130,"Frequency":1,"Monetary":4008.62,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12398","Recency":46,"Frequency":1,"Monetary":1635.66,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12458","Recency":71,"Frequency":2,"Monetary":947.4,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"12384","Recency":29,"Frequency":2,"Monetary":585.27,"RFM_Score":7,"Segment":"Potential Loyalist"}],"seg_health":[{"Segment":"Champions","Count":4,"Pct":"20.0%","AvgRecency":45,"AvgFrequency":5.2,"AvgMonetary":4551.04},{"Segment":"Loyal Customers","Count":6,"Pct":"30.0%","AvgRecency":63,"AvgFrequency":2.5,"AvgMonetary":4210.39},{"Segment":"Potential Loyalist","Count":7,"Pct":"35.0%","AvgRecency":142,"AvgFrequency":1.7,"AvgMonetary":1475.04},{"Segment":"At Risk","Count":3,"Pct":"15.0%","AvgRecency":225,"AvgFrequency":1.3,"AvgMonetary":875.84},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Dec-10","Jan-11","Feb-11","Mar-11","Apr-11","May-11","Jun-11","Jul-11","Aug-11","Sep-11","Oct-11","Nov-11"],"values":[2,1,4,1,2,1,2,1,3,0,2,2]},"cust_by_country":{"labels":["Switzerland"],"values":[21]}},"USA":{"kpi":{"revenue":3580.39,"customers":4,"orders":5,"aov":716.08},"monthly":{"labels":["Apr-11","Oct-11","Dec-11"],"values":[383.95,2311.2,885.24]},"country":{"labels":["USA"],"values":[3580.39]},"weekday":{"labels":["Monday","Tuesday","Friday"],"values":[2,1,2]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,1,2,1,0],"revenue":[0,1346.97,1849.47,383.95,0]},"top_customers":[{"CustomerID":"12646","Recency":5,"Frequency":2,"Monetary":1346.97,"RFM_Score":9,"Segment":"Loyal Customers"},{"CustomerID":"12558","Recency":8,"Frequency":1,"Monetary":269.96,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12607","Recency":60,"Frequency":1,"Monetary":1579.51,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12733","Recency":234,"Frequency":1,"Monetary":383.95,"RFM_Score":4,"Segment":"At Risk"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":1,"Pct":"25.0%","AvgRecency":5,"AvgFrequency":2.0,"AvgMonetary":1346.97},{"Segment":"Potential Loyalist","Count":2,"Pct":"50.0%","AvgRecency":34,"AvgFrequency":1.0,"AvgMonetary":924.74},{"Segment":"At Risk","Count":1,"Pct":"25.0%","AvgRecency":234,"AvgFrequency":1.0,"AvgMonetary":383.95},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Apr-11","Oct-11","Dec-11"],"values":[1,2,1]},"cust_by_country":{"labels":["USA"],"values":[4]}},"United Arab Emirates":{"kpi":{"revenue":1902.28,"customers":2,"orders":3,"aov":634.09},"monthly":{"labels":["Feb-11","Sep-11"],"values":[889.24,1013.04]},"country":{"labels":["United Arab Emirates"],"values":[1902.28]},"weekday":{"labels":["Monday","Thursday"],"values":[1,2]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,0,2,0,0],"revenue":[0,0,1902.28,0,0]},"top_customers":[{"CustomerID":"12739","Recency":78,"Frequency":2,"Monetary":1013.04,"RFM_Score":7,"Segment":"Potential Loyalist"},{"CustomerID":"17829","Recency":299,"Frequency":1,"Monetary":889.24,"RFM_Score":6,"Segment":"Potential Loyalist"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":2,"Pct":"100.0%","AvgRecency":188,"AvgFrequency":1.5,"AvgMonetary":951.14},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Feb-11","Sep-11"],"values":[1,1]},"cust_by_country":{"labels":["United Arab Emirates"],"values":[2]}},"Unspecified":{"kpi":{"revenue":2667.07,"customers":4,"orders":8,"aov":333.38},"monthly":{"labels":["Apr-11","May-11","Jun-11","Jul-11","Aug-11"],"values":[299.1,852.68,185.78,798.48,531.03]},"country":{"labels":["Unspecified"],"values":[2667.07]},"weekday":{"labels":["Monday","Tuesday","Thursday"],"values":[4,1,3]},"segments":{"labels":["Champions","Loyal Customers","Potential Loyalist","At Risk","Lost Customers"],"counts":[0,0,4,0,0],"revenue":[0,0,2667.07,0,0]},"top_customers":[{"CustomerID":"12363","Recency":110,"Frequency":2,"Monetary":552.0,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"12743","Recency":134,"Frequency":2,"Monetary":546.43,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"14265","Recency":109,"Frequency":2,"Monetary":530.18,"RFM_Score":6,"Segment":"Potential Loyalist"},{"CustomerID":"16320","Recency":172,"Frequency":2,"Monetary":1038.46,"RFM_Score":6,"Segment":"Potential Loyalist"}],"seg_health":[{"Segment":"Champions","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Loyal Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Potential Loyalist","Count":4,"Pct":"100.0%","AvgRecency":131,"AvgFrequency":2.0,"AvgMonetary":666.77},{"Segment":"At Risk","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0},{"Segment":"Lost Customers","Count":0,"Pct":"0.0%","AvgRecency":0,"AvgFrequency":0,"AvgMonetary":0}],"new_customers":{"labels":["Apr-11","May-11","Jun-11","Jul-11","Aug-11"],"values":[1,1,0,2,0]},"cust_by_country":{"labels":["Unspecified"],"values":[4]}}}};
+
+// =====================================================
+// 2. CHART INSTANCES REGISTRY
+//    We keep references so we can destroy/recreate
+//    charts on filter change (prevents Canvas reuse errors)
+// =====================================================
+const CHARTS = {};
+
+// =====================================================
+// 3. COLOUR PALETTES
+// =====================================================
+const SEG_ORDER  = ['Champions','Loyal Customers','Potential Loyalist','At Risk','Lost Customers'];
+const SEG_COLORS = ['#34d399','#4f8ef7','#fbbf24','#f87171','#a78bfa'];
+const SEG_ACTIONS = {
+  'Champions'         : 'Reward & Retain',
+  'Loyal Customers'   : 'Upsell & Cross-sell',
+  'Potential Loyalist': 'Engage & Convert',
+  'At Risk'           : 'Re-engage Now ⚠️',
+  'Lost Customers'    : 'Win-Back Campaign'
+};
+const SEG_PILL_STYLE = {
+  'Champions'         : 'border-color:#34d399;color:#34d399',
+  'Loyal Customers'   : 'border-color:#4f8ef7;color:#4f8ef7',
+  'Potential Loyalist': 'border-color:#fbbf24;color:#fbbf24',
+  'At Risk'           : 'border-color:#f87171;color:#f87171',
+  'Lost Customers'    : 'border-color:#a78bfa;color:#a78bfa'
+};
+
+// Global Chart.js defaults
+Chart.defaults.color        = '#7a80a0';
+Chart.defaults.borderColor  = '#2a2f45';
+Chart.defaults.font.family  = 'Inter';
+
+// =====================================================
+// 4. STATE — what filter is currently active
+// =====================================================
+let activeCountry  = 'All';
+let activeFromIdx  = 0;   // index into months array
+let activeToIdx    = 99;  // large number = "last"
+
+// =====================================================
+// 5. HELPER — destroy a chart safely before recreating
+// =====================================================
+function destroyChart(id) {
+  if (CHARTS[id]) { CHARTS[id].destroy(); delete CHARTS[id]; }
+}
+
+// =====================================================
+// 6. HELPER — format currency
+// =====================================================
+function fmtCurrency(v) {
+  if (v >= 1_000_000) return '£' + (v/1_000_000).toFixed(2) + 'M';
+  if (v >= 1_000)     return '£' + (v/1_000).toFixed(1) + 'K';
+  return '£' + v.toFixed(2);
+}
+function fmtFull(v) {
+  return '£' + Number(v).toLocaleString('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+
+// =====================================================
+// 7. HELPER — apply date slice to a dataset object
+//    The dataset has monthly.labels and monthly.values.
+//    We slice them by activeFromIdx and activeToIdx.
+// =====================================================
+function sliceMonths(dataset) {
+  const labels = dataset.monthly.labels;
+  const values = dataset.monthly.values;
+  const from = Math.max(0, activeFromIdx);
+  const to   = Math.min(labels.length - 1, activeToIdx);
+  const sliceLabels = labels.slice(from, to + 1);
+  const sliceValues = values.slice(from, to + 1);
+
+  // Recompute KPIs from sliced monthly data
+  const slicedRevenue = sliceValues.reduce((a,b) => a+b, 0);
+  const slicedRevRatio = dataset.kpi.revenue > 0 ? slicedRevenue / dataset.kpi.revenue : 1;
+
+  return {
+    labels : sliceLabels,
+    values : sliceValues,
+    revenue: Math.round(slicedRevenue * 100) / 100,
+    ratio  : slicedRevRatio   // proportion of full revenue in this slice
+  };
+}
+
+// =====================================================
+// 8. POPULATE FILTER DROPDOWNS
+// =====================================================
+function populateFilters() {
+  // Country dropdown
+  const sel = document.getElementById('countryFilter');
+  sel.innerHTML = '<option value="All">All Countries</option>';
+  EMBEDDED_DATA.countries.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c; opt.textContent = c;
+    sel.appendChild(opt);
+  });
+
+  // Date dropdowns — use All dataset's monthly labels
+  const months = EMBEDDED_DATA.data['All'].monthly.labels;
+  const fromSel = document.getElementById('dateFrom');
+  const toSel   = document.getElementById('dateTo');
+  fromSel.innerHTML = ''; toSel.innerHTML = '';
+  months.forEach((m, i) => {
+    fromSel.innerHTML += `<option value="${i}">${m}</option>`;
+    toSel.innerHTML   += `<option value="${i}" ${i===months.length-1?'selected':''}>${m}</option>`;
+  });
+}
+
+// =====================================================
+// 9. FILTER CHANGE HANDLER
+// =====================================================
+function onFilterChange() {
+  activeCountry = document.getElementById('countryFilter').value;
+  activeFromIdx = parseInt(document.getElementById('dateFrom').value);
+  activeToIdx   = parseInt(document.getElementById('dateTo').value);
+
+  // Ensure from <= to
+  if (activeFromIdx > activeToIdx) {
+    document.getElementById('dateTo').value = activeFromIdx;
+    activeToIdx = activeFromIdx;
+  }
+
+  updateDashboard();
+  updateFilterBar();
+}
+
+// =====================================================
+// 10. FILTER SUMMARY BAR
+// =====================================================
+function updateFilterBar() {
+  const bar    = document.getElementById('filterBar');
+  const ctryEl = document.getElementById('filterBarCountry');
+  const dateEl = document.getElementById('filterBarDate');
+  const months = EMBEDDED_DATA.data['All'].monthly.labels;
+  const isAllCountry = activeCountry === 'All';
+  const isAllDates   = activeFromIdx === 0 && activeToIdx >= months.length - 1;
+
+  if (isAllCountry && isAllDates) {
+    bar.classList.add('hidden');
+    return;
+  }
+  bar.classList.remove('hidden');
+  ctryEl.textContent = isAllCountry ? 'All Countries' : activeCountry;
+  dateEl.textContent = isAllDates
+    ? 'All Months'
+    : `${months[activeFromIdx]} → ${months[Math.min(activeToIdx, months.length-1)]}`;
+}
+
+// =====================================================
+// 11. GET CURRENT DATASET (country filter)
+// =====================================================
+function getCurrentDataset() {
+  const key = EMBEDDED_DATA.data[activeCountry] ? activeCountry : 'All';
+  return EMBEDDED_DATA.data[key];
+}
+
+// =====================================================
+// 12. MAIN UPDATE FUNCTION — called on every filter change
+// =====================================================
+function updateDashboard() {
+  const ds    = getCurrentDataset();           // full country dataset
+  const slice = sliceMonths(ds);               // date-sliced monthly data
+
+  updateKPIs(ds, slice);
+  updateOverviewCharts(ds, slice);
+  updateRFMPage(ds);
+  updateRevenuePage(ds, slice);
+  updateCustomersPage(ds);
+  updateInsightsPage(ds);
+  updatePageSub(slice);
+}
+
+// =====================================================
+// 13. UPDATE — KPI CARDS
+// =====================================================
+function updateKPIs(ds, slice) {
+  // Revenue scaled by date slice ratio
+  const rev   = slice.revenue;
+  const cust  = ds.kpi.customers;
+  const orders = Math.round(ds.kpi.orders * slice.ratio);
+  const aov   = orders > 0 ? rev / orders : 0;
+
+  document.getElementById('kpiRevenue').textContent  = fmtCurrency(rev);
+  document.getElementById('kpiCustomers').textContent = cust.toLocaleString();
+  document.getElementById('kpiOrders').textContent   = orders.toLocaleString();
+  document.getElementById('kpiAOV').textContent      = fmtCurrency(aov);
+
+  // Notes
+  const isFiltered = activeCountry !== 'All';
+  document.getElementById('kpiRevenueNote').textContent  = isFiltered ? `▲ ${activeCountry} region` : '▲ Across all 37 countries';
+  document.getElementById('kpiCustomersNote').textContent = `▲ ${ds.kpi.customers.toLocaleString()} unique IDs`;
+  document.getElementById('kpiOrdersNote').textContent   = `▲ Avg £${fmtCurrency(aov)} per order`;
+  document.getElementById('kpiAOVNote').textContent      = `▲ Revenue ÷ Orders`;
+  document.getElementById('kpiRevenueNote').className    = 'kpi-change up';
+  document.getElementById('kpiCustomersNote').className  = 'kpi-change up';
+  document.getElementById('kpiOrdersNote').className     = 'kpi-change up';
+  document.getElementById('kpiAOVNote').className        = 'kpi-change up';
+}
+
+// =====================================================
+// 14. UPDATE — OVERVIEW PAGE CHARTS
+// =====================================================
+function updateOverviewCharts(ds, slice) {
+  // ── Monthly Revenue Line ──
+  destroyChart('revenueLine');
+  CHARTS['revenueLine'] = new Chart(document.getElementById('chartRevenueLine'), {
+    type: 'line',
+    data: {
+      labels: slice.labels,
+      datasets: [{
+        label: 'Revenue', data: slice.values,
+        borderColor: '#4f8ef7', backgroundColor: 'rgba(79,142,247,.1)',
+        borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#4f8ef7',
+        fill: true, tension: .4
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => fmtFull(c.parsed.y) } }
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: 'rgba(42,47,69,.5)' },
+          ticks: { callback: v => '£' + Math.round(v/1000) + 'K' }
+        }
+      }
+    }
+  });
+  document.getElementById('overviewMonthBadge').textContent =
+    slice.labels.length + ' Months';
+
+  // ── Segment Bars ──
+  const segCont = document.getElementById('segBars');
+  segCont.innerHTML = '';
+  const maxSeg = Math.max(...ds.segments.counts);
+  SEG_ORDER.forEach((s, i) => {
+    const cnt = ds.segments.counts[i];
+    const pct = maxSeg > 0 ? Math.round(cnt / maxSeg * 100) : 0;
+    const div = document.createElement('div');
+    div.className = 'seg-row';
+    div.innerHTML = `<div class="seg-meta">
+      <span class="seg-name">${s}</span>
+      <span style="color:var(--muted)">${cnt.toLocaleString()}</span></div>
+      <div class="seg-bar-bg">
+        <div class="seg-bar-fill" style="width:0%;background:${SEG_COLORS[i]}"
+             data-pct="${pct}%"></div></div>`;
+    segCont.appendChild(div);
+  });
+  document.getElementById('overviewSegBadge').textContent =
+    ds.kpi.customers.toLocaleString() + ' Customers';
+  // Animate bars after DOM paint
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.seg-bar-fill').forEach(el => {
+      el.style.width = el.dataset.pct;
+    });
+  });
+
+  // ── Country Bar ──
+  destroyChart('country');
+  CHARTS['country'] = new Chart(document.getElementById('chartCountry'), {
+    type: 'bar',
+    data: {
+      labels: ds.country.labels.map(c => c.length > 14 ? c.slice(0,14)+'…' : c),
+      datasets: [{
+        data: ds.country.values,
+        backgroundColor: ds.country.labels.map((_, i) =>
+          i === 0 ? '#4f8ef7' : 'rgba(79,142,247,.35)'),
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true, indexAxis: 'y',
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => fmtFull(c.parsed.x) } }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(42,47,69,.5)' },
+          ticks: { callback: v => '£' + Math.round(v/1000) + 'K' }
+        },
+        y: { grid: { display: false } }
+      }
+    }
+  });
+
+  // ── Donut ──
+  destroyChart('donut');
+  CHARTS['donut'] = new Chart(document.getElementById('chartDonut'), {
+    type: 'doughnut',
+    data: {
+      labels: SEG_ORDER,
+      datasets: [{ data: ds.segments.counts, backgroundColor: SEG_COLORS, borderWidth: 0 }]
+    },
+    options: {
+      cutout: '68%', responsive: true, maintainAspectRatio: true,
+      plugins: { legend: { position: 'bottom',
+        labels: { padding: 10, font: { size: 11 }, boxWidth: 10 }
+      }}
+    }
+  });
+
+  // ── Weekday ──
+  destroyChart('weekday');
+  CHARTS['weekday'] = new Chart(document.getElementById('chartWeekday'), {
+    type: 'bar',
+    data: {
+      labels: ds.weekday.labels,
+      datasets: [{
+        data: ds.weekday.values,
+        backgroundColor: 'rgba(34,211,238,.4)', borderColor: '#22d3ee',
+        borderWidth: 1.5, borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: 'rgba(42,47,69,.5)' } }
+      }
+    }
+  });
+}
+
+// =====================================================
+// 15. UPDATE — RFM PAGE
+// =====================================================
+function updateRFMPage(ds) {
+  // Compute averages from seg_health
+  const sh = ds.seg_health;
+  const totalCust = sh.reduce((a,s) => a + s.Count, 0);
+  const wAvgR = totalCust > 0
+    ? sh.reduce((a,s) => a + s.AvgRecency  * s.Count, 0) / totalCust : 0;
+  const wAvgF = totalCust > 0
+    ? sh.reduce((a,s) => a + s.AvgFrequency * s.Count, 0) / totalCust : 0;
+  const wAvgM = totalCust > 0
+    ? sh.reduce((a,s) => a + s.AvgMonetary  * s.Count, 0) / totalCust : 0;
+
+  document.getElementById('rfmAvgR').textContent = Math.round(wAvgR) + ' days';
+  document.getElementById('rfmAvgF').textContent = wAvgF.toFixed(1) + ' orders';
+  document.getElementById('rfmAvgM').textContent = fmtCurrency(wAvgM);
+  document.getElementById('rfmSegBadge').textContent =
+    totalCust.toLocaleString() + ' Customers';
+
+  // ── Segment bar chart ──
+  destroyChart('segBar');
+  CHARTS['segBar'] = new Chart(document.getElementById('chartSegBar'), {
+    type: 'bar',
+    data: {
+      labels: SEG_ORDER,
+      datasets: [{
+        label: 'Customers', data: ds.segments.counts,
+        backgroundColor: SEG_COLORS, borderRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: 'rgba(42,47,69,.5)' } }
+      }
+    }
+  });
+
+  // ── Revenue share donut ──
+  destroyChart('revShare');
+  CHARTS['revShare'] = new Chart(document.getElementById('chartRevShare'), {
+    type: 'doughnut',
+    data: {
+      labels: SEG_ORDER,
+      datasets: [{ data: ds.segments.revenue, backgroundColor: SEG_COLORS, borderWidth: 0 }]
+    },
+    options: {
+      cutout: '65%', responsive: true, maintainAspectRatio: true,
+      plugins: {
+        legend: { position: 'bottom',
+          labels: { padding: 8, font: { size: 10 }, boxWidth: 8 }
+        },
+        tooltip: { callbacks: { label: c => fmtFull(c.parsed) } }
+      }
+    }
+  });
+
+  // ── Top Customers Table ──
+  const tbody = document.getElementById('rfmTable');
+  tbody.innerHTML = '';
+  if (!ds.top_customers || ds.top_customers.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" class="no-data">
+      <div class="no-data-icon">📭</div>No customer data for this filter.</td></tr>`;
+    return;
+  }
+  ds.top_customers.forEach((c, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="color:var(--muted)">${i+1}</td>
+      <td><strong>${c.CustomerID}</strong></td>
+      <td>${c.Recency}</td>
+      <td>${c.Frequency}</td>
+      <td>${fmtFull(c.Monetary)}</td>
+      <td><span class="score-chip">${c.RFM_Score}</span></td>
+      <td><span class="pill" style="${SEG_PILL_STYLE[c.Segment]||''}">${c.Segment}</span></td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// =====================================================
+// 16. UPDATE — REVENUE TRENDS PAGE
+// =====================================================
+function updateRevenuePage(ds, slice) {
+  const vals  = slice.values;
+  const labs  = slice.labels;
+  const total = slice.revenue;
+  const peak  = Math.max(...vals);
+  const low   = Math.min(...vals.filter(v => v > 0));
+  const peakLbl = labs[vals.indexOf(peak)] || '—';
+  const lowLbl  = labs[vals.indexOf(low)]  || '—';
+  const avgMon  = vals.length > 0 ? total / vals.length : 0;
+
+  // Trend KPI cards
+  const tRow = document.getElementById('trendKpiRow');
+  tRow.innerHTML = `
+    <div class="trend-kpi">
+      <div class="trend-kpi-label">Peak Month</div>
+      <div class="trend-kpi-value" style="color:var(--green)">${peakLbl}</div>
+      <div class="trend-kpi-sub">${fmtFull(peak)}</div>
+    </div>
+    <div class="trend-kpi">
+      <div class="trend-kpi-label">Lowest Month</div>
+      <div class="trend-kpi-value" style="color:var(--rose)">${lowLbl}</div>
+      <div class="trend-kpi-sub">${fmtFull(low)}</div>
+    </div>
+    <div class="trend-kpi">
+      <div class="trend-kpi-label">Total Revenue</div>
+      <div class="trend-kpi-value">${fmtCurrency(total)}</div>
+      <div class="trend-kpi-sub">${labs.length} months</div>
+    </div>
+    <div class="trend-kpi">
+      <div class="trend-kpi-label">Avg Monthly</div>
+      <div class="trend-kpi-value">${fmtCurrency(avgMon)}</div>
+      <div class="trend-kpi-sub">Per month avg</div>
+    </div>`;
+
+  document.getElementById('revBarBadge').textContent = labs.length + ' Months';
+
+  // ── Revenue Bar ──
+  destroyChart('revBar');
+  CHARTS['revBar'] = new Chart(document.getElementById('chartRevBar'), {
+    type: 'bar',
+    data: {
+      labels: labs,
+      datasets: [{
+        label: 'Revenue', data: vals,
+        backgroundColor: vals.map(v => v === peak ? '#34d399' : 'rgba(79,142,247,.6)'),
+        borderRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => fmtFull(c.parsed.y) } }
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: 'rgba(42,47,69,.5)' },
+          ticks: { callback: v => '£' + Math.round(v/1000) + 'K' }
+        }
+      }
+    }
+  });
+
+  // ── Cumulative ──
+  const cumul = vals.reduce((a, v, i) => { a.push((a[i-1]||0) + v); return a; }, []);
+  destroyChart('cumul');
+  CHARTS['cumul'] = new Chart(document.getElementById('chartCumul'), {
+    type: 'line',
+    data: {
+      labels: labs,
+      datasets: [{
+        data: cumul, borderColor: '#a78bfa',
+        backgroundColor: 'rgba(167,139,250,.1)',
+        borderWidth: 2, fill: true, tension: .4, pointRadius: 3
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => fmtFull(c.parsed.y) } }
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: 'rgba(42,47,69,.5)' },
+          ticks: { callback: v => '£' + Math.round(v/1000) + 'K' }
+        }
+      }
+    }
+  });
+
+  // ── Growth % ──
+  const growth = vals.map((v, i) => i === 0 ? 0
+    : vals[i-1] === 0 ? 0
+    : +((v - vals[i-1]) / vals[i-1] * 100).toFixed(1));
+  destroyChart('growth');
+  CHARTS['growth'] = new Chart(document.getElementById('chartGrowth'), {
+    type: 'bar',
+    data: {
+      labels: labs.slice(1),
+      datasets: [{
+        data: growth.slice(1),
+        backgroundColor: growth.slice(1).map(v => v >= 0
+          ? 'rgba(52,211,153,.6)' : 'rgba(248,113,113,.6)'),
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: c => c.parsed.y + '%' } }
+      },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: 'rgba(42,47,69,.5)' },
+          ticks: { callback: v => v + '%' }
+        }
+      }
+    }
+  });
+}
+
+// =====================================================
+// 17. UPDATE — CUSTOMERS PAGE
+// =====================================================
+function updateCustomersPage(ds) {
+  // ── New Customers ──
+  destroyChart('newCust');
+  CHARTS['newCust'] = new Chart(document.getElementById('chartNewCust'), {
+    type: 'line',
+    data: {
+      labels: ds.new_customers.labels,
+      datasets: [{
+        data: ds.new_customers.values,
+        borderColor: '#fbbf24', backgroundColor: 'rgba(251,191,36,.1)',
+        borderWidth: 2, fill: true, tension: .4, pointRadius: 3
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false } },
+        y: { grid: { color: 'rgba(42,47,69,.5)' } }
+      }
+    }
+  });
+
+  // ── Customers by Country ──
+  destroyChart('custCountry');
+  CHARTS['custCountry'] = new Chart(document.getElementById('chartCustCountry'), {
+    type: 'bar',
+    data: {
+      labels: ds.cust_by_country.labels.map(c => c.length > 12 ? c.slice(0,12)+'…' : c),
+      datasets: [{
+        data: ds.cust_by_country.values,
+        backgroundColor: ds.cust_by_country.labels.map((_,i) =>
+          i===0?'#4f8ef7':'rgba(79,142,247,.35)'),
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true, indexAxis: 'y',
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: 'rgba(42,47,69,.5)' } },
+        y: { grid: { display: false } }
+      }
+    }
+  });
+
+  // ── Segment Health Table ──
+  const tbody = document.getElementById('segHealthTable');
+  tbody.innerHTML = '';
+  ds.seg_health.forEach((s, i) => {
+    const action = SEG_ACTIONS[s.Segment] || '—';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="pill" style="${SEG_PILL_STYLE[s.Segment]||''}">${s.Segment}</span></td>
+      <td><strong>${s.Count.toLocaleString()}</strong></td>
+      <td>${s.Pct}</td>
+      <td>${s.AvgRecency} days</td>
+      <td>${s.AvgFrequency} orders</td>
+      <td>${fmtFull(s.AvgMonetary)}</td>
+      <td style="color:${SEG_COLORS[i]};font-weight:600">${action}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// =====================================================
+// 18. UPDATE — INSIGHTS PAGE (dynamic based on filter)
+// =====================================================
+function updateInsightsPage(ds) {
+  const kpi    = ds.kpi;
+  const segs   = ds.seg_health;
+  const cLabel = activeCountry === 'All' ? 'all countries' : activeCountry;
+  const champs = segs.find(s => s.Segment==='Champions') || {Count:0,Pct:'0%',AvgMonetary:0};
+  const atRisk = segs.find(s => s.Segment==='At Risk')   || {Count:0,Pct:'0%'};
+  const lost   = segs.find(s => s.Segment==='Lost Customers') || {Count:0};
+  const monRev = ds.monthly.values;
+  const monLab = ds.monthly.labels;
+  const peakV  = Math.max(...monRev);
+  const peakL  = monLab[monRev.indexOf(peakV)] || '—';
+  const topCtry= ds.country.labels[0] || '—';
+  const topCtryRev = ds.country.values[0] || 0;
+  const topCtryPct = kpi.revenue > 0
+    ? Math.round(topCtryRev / kpi.revenue * 100) : 0;
+
+  document.getElementById('insightsSub').textContent =
+    `Derived from RFM analysis of ${kpi.customers.toLocaleString()} customers in ${cLabel}.`;
+
+  document.getElementById('insightsGrid').innerHTML = `
+    <div class="insight">
+      <div class="insight-num">01</div>
+      <h4>🏆 Champion Customers Drive Revenue</h4>
+      <p>${champs.Count.toLocaleString()} customers (${champs.Pct}) are Champions. They buy frequently, recently,
+      and spend the most — averaging £${fmtCurrency(champs.AvgMonetary)} each.
+      Reward them with loyalty programs, early access, or VIP discounts to maintain retention.</p>
+      <span class="insight-tag" style="background:rgba(52,211,153,.12);color:var(--green)">High Priority</span>
+    </div>
+    <div class="insight">
+      <div class="insight-num">02</div>
+      <h4>⚠️ ${atRisk.Count.toLocaleString()} Customers Are At Risk of Churning</h4>
+      <p>At Risk customers (${atRisk.Pct}) once bought actively but haven't returned recently.
+      Send personalised discount codes or "We miss you" emails within 30 days
+      before they cross into the Lost segment permanently.</p>
+      <span class="insight-tag" style="background:rgba(248,113,113,.12);color:var(--rose)">Urgent Action</span>
+    </div>
+    <div class="insight">
+      <div class="insight-num">03</div>
+      <h4>📈 Peak Revenue Month: ${peakL}</h4>
+      <p>Revenue peaked at ${fmtFull(peakV)} in ${peakL}, driven by seasonal shopping demand.
+      The business should increase inventory, staffing, and marketing spend
+      4–6 weeks before this window every year to capitalise on demand.</p>
+      <span class="insight-tag" style="background:rgba(251,191,36,.12);color:var(--amber)">Seasonal</span>
+    </div>
+    <div class="insight">
+      <div class="insight-num">04</div>
+      <h4>🌍 ${topCtry} Leads with ${topCtryPct}% of Revenue</h4>
+      <p>${topCtry} contributes ${fmtFull(topCtryRev)} — approximately ${topCtryPct}% of total revenue
+      for this filter. ${topCtryPct > 75
+        ? 'High concentration risk. Diversifying into secondary markets reduces dependency.'
+        : 'Good regional spread. Continue strengthening secondary markets.'}</p>
+      <span class="insight-tag" style="background:rgba(79,142,247,.12);color:var(--accent)">Geographic</span>
+    </div>
+    <div class="insight">
+      <div class="insight-num">05</div>
+      <h4>🌱 Grow Potential Loyalists into Champions</h4>
+      <p>${(segs.find(s=>s.Segment==='Potential Loyalist')||{Count:0}).Count.toLocaleString()} Potential Loyalists
+      show decent engagement but haven't fully committed. Cross-selling complementary products,
+      loyalty point systems, and personalised recommendations can push them into the Loyal or Champion tier.</p>
+      <span class="insight-tag" style="background:rgba(167,139,250,.12);color:var(--purple)">Growth</span>
+    </div>
+    <div class="insight">
+      <div class="insight-num">06</div>
+      <h4>💔 ${lost.Count.toLocaleString()} Lost Customers Need Win-Back</h4>
+      <p>Lost customers score low on all RFM dimensions. A targeted campaign with a strong incentive
+      (e.g., 25–30% discount, free shipping) could reactivate 10–15% of them.
+      After 3 failed re-engagement attempts, remove from active mailing lists to reduce cost.</p>
+      <span class="insight-tag" style="background:rgba(34,211,238,.12);color:var(--cyan)">Win-Back</span>
+    </div>`;
+}
+
+// =====================================================
+// 19. PAGE SUBTITLE UPDATE
+// =====================================================
+function updatePageSub(slice) {
+  const from = slice.labels[0] || '—';
+  const to   = slice.labels[slice.labels.length-1] || '—';
+  const cLabel = activeCountry === 'All' ? 'All Countries' : activeCountry;
+  document.getElementById('pageSub').textContent =
+    `${cLabel} · ${from} – ${to}`;
+}
+
+// =====================================================
+// 20. PAGE NAVIGATION
+// =====================================================
+const PAGE_TITLES = {
+  overview : 'Business Overview',
+  rfm      : 'RFM Analysis',
+  revenue  : 'Revenue Trends',
+  customers: 'Customer Analysis',
+  insights : 'Insights & Recommendations'
+};
+function showPage(id, btn) {
+  document.querySelectorAll('.content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  btn.classList.add('active');
+  document.getElementById('pageTitle').textContent = PAGE_TITLES[id] || id;
+}
+
+// =====================================================
+// 21. SIMULATED LOADING STEPS THEN INIT
+// =====================================================
+function showLoadStep(stepId) {
+  return new Promise(res => {
+    setTimeout(() => {
+      document.getElementById(stepId).classList.add('done');
+      res();
+    }, 350);
+  });
+}
+
+async function initDashboard() {
+  // Simulate loading steps for visual effect
+  await showLoadStep('ls1');
+  await showLoadStep('ls2');
+  populateFilters();
+  await showLoadStep('ls3');
+  updateDashboard();
+  await showLoadStep('ls4');
+
+  // Hide loader, show app
+  setTimeout(() => {
+    document.getElementById('loaderOverlay').style.opacity = '0';
+    document.getElementById('loaderOverlay').style.transition = 'opacity .4s';
+    setTimeout(() => {
+      document.getElementById('loaderOverlay').classList.add('hidden');
+    }, 400);
+  }, 300);
+}
+
+// ── Kick everything off ──
+initDashboard();
+</script>
+</body>
+</html>
